@@ -11,6 +11,12 @@ jest.mock('@/lib/actions/shoppingList', () => ({
   setPurchased: jest.fn(),
 }));
 
+jest.mock('@/lib/actions/shoppingListShare', () => ({
+  createShoppingListShare: jest.fn(),
+  regenerateShoppingListShare: jest.fn(),
+  revokeShoppingListShare: jest.fn(),
+}));
+
 const items: ShoppingListItem[] = [
   {
     id: 'a',
@@ -103,5 +109,56 @@ describe('ShoppingListView', () => {
 
     render(<ShoppingListView {...defaultProps} initialPreferGrams={true} />);
     expect(screen.getByRole('switch', { name: 'Grams' })).toBeChecked();
+  });
+
+  it('should render the Share button for the owner', () => {
+    render(<ShoppingListView {...defaultProps} />);
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+  });
+
+  describe('readOnly', () => {
+    it('hides the editing and sharing controls', () => {
+      render(<ShoppingListView {...defaultProps} readOnly />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Share' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Clear List' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /custom/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('tells the owner it is the view others see and links back', () => {
+      render(<ShoppingListView {...defaultProps} readOnly isOwner />);
+
+      expect(
+        screen.getByText(/view people with your link see/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Back to Your List' }),
+      ).toHaveAttribute('href', '/shopping-list');
+      expect(screen.queryByText(/shared with you/)).not.toBeInTheDocument();
+    });
+
+    it('does not show the owner link to other viewers', () => {
+      render(<ShoppingListView {...defaultProps} readOnly />);
+
+      expect(screen.getByText(/shared with you/)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', { name: 'Back to Your List' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('explains the list is read-only and disables checking', () => {
+      render(<ShoppingListView {...defaultProps} readOnly />);
+
+      expect(screen.getByText(/read-only/)).toBeInTheDocument();
+      expect(
+        screen.getByRole('checkbox', { name: '2 cups milk' }),
+      ).toBeDisabled();
+    });
   });
 });

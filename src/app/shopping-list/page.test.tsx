@@ -3,7 +3,10 @@ import { cookies } from 'next/headers';
 
 import { PREFER_GRAMS_COOKIE } from '@/constants';
 import { getIngredientsForRecipeEdit } from '@/lib/supabase/queries/ingredients';
-import { getShoppingListItems } from '@/lib/supabase/queries/shoppingList';
+import {
+  getMyShoppingListShareToken,
+  getShoppingListItems,
+} from '@/lib/supabase/queries/shoppingList';
 
 import ShoppingListPage, { metadata } from './page';
 
@@ -15,6 +18,12 @@ jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
   setPurchased: jest.fn(),
+}));
+
+jest.mock('@/lib/actions/shoppingListShare', () => ({
+  createShoppingListShare: jest.fn(),
+  regenerateShoppingListShare: jest.fn(),
+  revokeShoppingListShare: jest.fn(),
 }));
 
 const mockCookie = (value?: string) =>
@@ -43,6 +52,7 @@ describe('ShoppingListPage', () => {
       },
     ]);
     (getIngredientsForRecipeEdit as jest.Mock).mockResolvedValue([]);
+    (getMyShoppingListShareToken as jest.Mock).mockResolvedValue(null);
     mockCookie();
   });
 
@@ -85,5 +95,16 @@ describe('ShoppingListPage', () => {
 
   it('sets the page title', () => {
     expect(metadata.title).toBe('Shopping List | Recipe Vault');
+  });
+
+  it('offers sharing and lets the owner open the share dialog', async () => {
+    (getMyShoppingListShareToken as jest.Mock).mockResolvedValue('tok123');
+    render(await ShoppingListPage());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+
+    expect(
+      await screen.findByDisplayValue(/\/shopping-list\/shared\/tok123$/),
+    ).toBeInTheDocument();
   });
 });

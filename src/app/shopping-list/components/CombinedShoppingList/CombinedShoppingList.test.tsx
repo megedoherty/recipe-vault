@@ -225,4 +225,51 @@ describe('CombinedShoppingList', () => {
 
     expect(onToggleUnits).toHaveBeenCalled();
   });
+
+  describe('readOnly', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('shows checked state but disables every checkbox', () => {
+      render(<CombinedShoppingList {...defaultProps} readOnly />);
+
+      expect(
+        screen.getByRole('checkbox', { name: '1 cup flour' }),
+      ).toBeChecked();
+      screen
+        .getAllByRole('checkbox')
+        .forEach((checkbox) => expect(checkbox).toBeDisabled());
+    });
+
+    it('hides the remove buttons', () => {
+      render(<CombinedShoppingList {...defaultProps} readOnly />);
+
+      expect(
+        screen.queryByRole('button', { name: /^Remove/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not call the actions when a checkbox is clicked', () => {
+      render(<CombinedShoppingList {...defaultProps} readOnly />);
+
+      fireEvent.click(screen.getByRole('checkbox', { name: '2 cups milk' }));
+
+      expect(setPurchased).not.toHaveBeenCalled();
+    });
+
+    it('words the empty state for a viewer', () => {
+      render(<CombinedShoppingList {...defaultProps} items={[]} readOnly />);
+
+      expect(
+        screen.getByText('This shopping list is empty.'),
+      ).toBeInTheDocument();
+    });
+
+    it('still lets the viewer change units', () => {
+      render(<CombinedShoppingList {...defaultProps} readOnly />);
+
+      expect(screen.getByRole('switch', { name: 'Grams' })).toBeEnabled();
+    });
+  });
 });

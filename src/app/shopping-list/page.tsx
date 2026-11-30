@@ -3,17 +3,23 @@ import { cookies } from 'next/headers';
 
 import { PREFER_GRAMS_COOKIE } from '@/constants';
 import { getIngredientsForRecipeEdit } from '@/lib/supabase/queries/ingredients';
-import { getShoppingListItems } from '@/lib/supabase/queries/shoppingList';
+import {
+  getMyShoppingListShareToken,
+  getShoppingListItems,
+} from '@/lib/supabase/queries/shoppingList';
 
 import ShoppingListView from './components/ShoppingListView/ShoppingListView';
 import styles from './page.module.css';
 
 export default async function ShoppingListPage() {
-  const [items, ingredientOptions, cookieStore] = await Promise.all([
-    getShoppingListItems(),
-    getIngredientsForRecipeEdit(),
-    cookies(),
-  ]);
+  const [items, ingredientOptions, shareToken, cookieStore] = await Promise.all(
+    [
+      getShoppingListItems(),
+      getIngredientsForRecipeEdit(),
+      getMyShoppingListShareToken(),
+      cookies(),
+    ],
+  );
   const initialPreferGrams =
     cookieStore.get(PREFER_GRAMS_COOKIE)?.value !== 'false';
 
@@ -23,6 +29,7 @@ export default async function ShoppingListPage() {
         items={items}
         initialPreferGrams={initialPreferGrams}
         ingredientOptions={ingredientOptions}
+        shareToken={shareToken}
       />
     </div>
   );

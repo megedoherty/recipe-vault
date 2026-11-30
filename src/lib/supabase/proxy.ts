@@ -1,7 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { type NextRequest, NextResponse } from 'next/server';
 
-const PUBLIC_PATH_PREFIXES = ['/login', '/auth'];
+// '/shopping-list/shared' serves read-only shared lists to anyone with the link
+const PUBLIC_PATH_PREFIXES = ['/login', '/auth', '/shopping-list/shared'];
 
 // Matches whole path segments, so '/auth' and '/auth/login' are public but
 // '/authors' is not.

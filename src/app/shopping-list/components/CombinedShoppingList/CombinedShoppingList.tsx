@@ -21,6 +21,8 @@ interface CombinedShoppingListProps {
   onOptimisticUpdate: (action: OptimisticShoppingListAction) => void;
   preferGrams: boolean;
   onToggleUnits: () => void;
+  // Viewing someone else's shared list: no checking off or removing
+  readOnly?: boolean;
 }
 
 export default function CombinedShoppingList({
@@ -28,6 +30,7 @@ export default function CombinedShoppingList({
   onOptimisticUpdate,
   preferGrams,
   onToggleUnits,
+  readOnly = false,
 }: CombinedShoppingListProps) {
   const [showDetails, setShowDetails] = useState(true);
   const [hidePurchased, setHidePurchased] = useState(false);
@@ -45,6 +48,8 @@ export default function CombinedShoppingList({
     item: CombinedShoppingListItem,
     e: ChangeEvent<HTMLInputElement>,
   ) => {
+    if (readOnly) return;
+
     const checked = e.target.checked;
     startTransition(async () => {
       onOptimisticUpdate({
@@ -57,6 +62,8 @@ export default function CombinedShoppingList({
   };
 
   const handleRemove = (item: CombinedShoppingListItem) => {
+    if (readOnly) return;
+
     startTransition(async () => {
       onOptimisticUpdate({ type: 'remove', itemIds: item.sourceItemIds });
       await removeFromShoppingList(item.sourceItemIds);
@@ -64,7 +71,13 @@ export default function CombinedShoppingList({
   };
 
   if (items.length === 0) {
-    return <p>Your shopping list is empty.</p>;
+    return (
+      <p>
+        {readOnly
+          ? 'This shopping list is empty.'
+          : 'Your shopping list is empty.'}
+      </p>
+    );
   }
 
   return (
@@ -83,7 +96,11 @@ export default function CombinedShoppingList({
         />
       </div>
       {visibleItems.length === 0 && (
-        <p>Everything on your list is checked off.</p>
+        <p>
+          {readOnly
+            ? 'Everything on this list is checked off.'
+            : 'Everything on your list is checked off.'}
+        </p>
       )}
       <ul className={styles.categoriesList}>
         {Object.entries(itemsByCategory).map(([category, items]) => (
@@ -105,6 +122,7 @@ export default function CombinedShoppingList({
                     }
                     checked={item.purchased}
                     alignItems="start"
+                    disabled={readOnly}
                     onChange={(e) => handleTogglePurchased(item, e)}
                   />
                   {showDetails && (
@@ -116,14 +134,16 @@ export default function CombinedShoppingList({
                       ))}
                     </ul>
                   )}
-                  <Button
-                    aria-label={`Remove ${item.name}`}
-                    variant="secondary"
-                    iconOnly
-                    onClick={() => handleRemove(item)}
-                  >
-                    <Trash2 />
-                  </Button>
+                  {!readOnly && (
+                    <Button
+                      aria-label={`Remove ${item.name}`}
+                      variant="secondary"
+                      iconOnly
+                      onClick={() => handleRemove(item)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

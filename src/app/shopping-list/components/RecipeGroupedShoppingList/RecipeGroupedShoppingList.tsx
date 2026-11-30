@@ -15,12 +15,15 @@ interface RecipeGroupedShoppingListProps {
   groups: ShoppingListByRecipe[];
   combinedItems: CombinedShoppingListItem[];
   onOptimisticUpdate: (action: OptimisticShoppingListAction) => void;
+  // Viewing someone else's shared list: no removing
+  readOnly?: boolean;
 }
 
 export default function RecipeGroupedShoppingList({
   groups,
   combinedItems,
   onOptimisticUpdate,
+  readOnly = false,
 }: RecipeGroupedShoppingListProps) {
   const purchasedBySourceItemId = new Set(
     combinedItems
@@ -29,6 +32,7 @@ export default function RecipeGroupedShoppingList({
   );
 
   const handleRemoveRecipe = (group: ShoppingListByRecipe) => {
+    if (readOnly) return;
     const itemIds = group.items.map((item) => item.id);
     startTransition(async () => {
       onOptimisticUpdate({ type: 'remove', itemIds });
@@ -37,7 +41,13 @@ export default function RecipeGroupedShoppingList({
   };
 
   if (groups.length === 0) {
-    return <p>Your shopping list is empty.</p>;
+    return (
+      <p>
+        {readOnly
+          ? 'This shopping list is empty.'
+          : 'Your shopping list is empty.'}
+      </p>
+    );
   }
 
   return (
@@ -60,14 +70,16 @@ export default function RecipeGroupedShoppingList({
                 group.recipeName
               )}
             </h2>
-            <Button
-              aria-label={`Remove ${group.recipeName}`}
-              variant="secondary"
-              iconOnly
-              onClick={() => handleRemoveRecipe(group)}
-            >
-              <Trash2 />
-            </Button>
+            {!readOnly && (
+              <Button
+                aria-label={`Remove ${group.recipeName}`}
+                variant="secondary"
+                iconOnly
+                onClick={() => handleRemoveRecipe(group)}
+              >
+                <Trash2 />
+              </Button>
+            )}
           </div>
           <ul className={styles.itemList}>
             {group.items.map((item) => (

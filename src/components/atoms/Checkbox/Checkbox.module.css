@@ -58,6 +58,14 @@
     transform: translate(-50%, -50%);
     font-size: var(--check-font-size);
   }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:disabled:not(:checked) {
+    background-color: var(--background-elevated);
+  }
 }
 
 /* Center the box on the label's first line */
@@ -78,4 +86,8 @@
   &.small {
     font-size: var(--font-size-small);
   }
+}
+
+.checkbox:disabled + .label {
+  cursor: default;
 }

@@ -446,6 +446,125 @@ check(
   JSON.stringify(slB),
 );
 
+// --- Shopping list sharing (read-only link)
+const rpcShared = (token, who) =>
+  api('/rest/v1/rpc/get_shared_shopping_list', {
+    method: 'POST',
+    token: who,
+    body: { p_token: token },
+  });
+
+await api('/rest/v1/shopping_list_item', {
+  method: 'POST',
+  token: A.token,
+  body: { user_id: A.id, name: 'eggs', purchased: true },
+});
+
+const shareA = await api('/rest/v1/shopping_list_share', {
+  method: 'POST',
+  token: A.token,
+  body: { owner_id: A.id },
+});
+check('A can create own share', allowed(shareA), JSON.stringify(shareA));
+const tokenA = shareA.json?.[0]?.token;
+check(
+  'Share token is 48 hex chars',
+  /^[0-9a-f]{48}$/.test(tokenA ?? ''),
+  String(tokenA).length,
+);
+
+check(
+  'A cannot create a second share',
+  !allowed(
+    await api('/rest/v1/shopping_list_share', {
+      method: 'POST',
+      token: A.token,
+      body: { owner_id: A.id },
+    }),
+  ),
+);
+check(
+  'B cannot create a share for A',
+  !allowed(
+    await api('/rest/v1/shopping_list_share', {
+      method: 'POST',
+      token: B.token,
+      body: { owner_id: A.id },
+    }),
+  ),
+);
+
+const shareAnon = await api('/rest/v1/shopping_list_share');
+check(
+  'Signed-out cannot read shares',
+  shareAnon.status === 401 ||
+    shareAnon.status === 403 ||
+    (shareAnon.status === 200 && shareAnon.json.length === 0),
+  JSON.stringify(shareAnon),
+);
+const shareB = await api('/rest/v1/shopping_list_share', { token: B.token });
+check(
+  'B cannot read A share (token stays secret)',
+  shareB.status === 200 && shareB.json.length === 0,
+  JSON.stringify(shareB),
+);
+
+const sharedAnon = await rpcShared(tokenA);
+check(
+  'Signed-out with token sees A list incl. purchased state',
+  sharedAnon.status === 200 &&
+    sharedAnon.json.some((i) => i.name === 'eggs' && i.purchased === true) &&
+    sharedAnon.json.every((i) => !('user_id' in i)),
+  JSON.stringify(sharedAnon),
+);
+const sharedB = await rpcShared(tokenA, B.token);
+check(
+  'Signed-in other user with token sees A list',
+  sharedB.status === 200 && sharedB.json.length > 0,
+  JSON.stringify(sharedB),
+);
+const sharedBad = await rpcShared('0'.repeat(48));
+check(
+  'Unknown token returns null',
+  sharedBad.status === 200 && sharedBad.json === null,
+  JSON.stringify(sharedBad),
+);
+
+check(
+  'Token holder cannot edit A item',
+  blocked(
+    await api(`/rest/v1/shopping_list_item?user_id=eq.${A.id}`, {
+      method: 'PATCH',
+      token: B.token,
+      body: { purchased: false },
+    }),
+  ),
+);
+check(
+  'B cannot delete A share',
+  blocked(
+    await api(`/rest/v1/shopping_list_share?owner_id=eq.${A.id}`, {
+      method: 'DELETE',
+      token: B.token,
+    }),
+  ),
+);
+check(
+  'A can revoke own share',
+  allowed(
+    await api(`/rest/v1/shopping_list_share?owner_id=eq.${A.id}`, {
+      method: 'DELETE',
+      token: A.token,
+    }),
+  ),
+);
+const sharedRevoked = await rpcShared(tokenA);
+check(
+  'Revoked token stops working',
+  sharedRevoked.status === 200 && sharedRevoked.json === null,
+  JSON.stringify(sharedRevoked),
+);
+
 // --- recipe-images storage bucket (the bucket is created by hand in real
 // projects, so make sure it exists on the test project)
 await api('/storage/v1/bucket', {

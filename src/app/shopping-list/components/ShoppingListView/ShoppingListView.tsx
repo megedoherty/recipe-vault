@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useOptimistic, useState } from 'react';
 
 import Tabs from '@/components/atoms/Tabs/Tabs';
@@ -11,6 +12,7 @@ import AddCustomListButton from '../AddCustomListButton/AddCustomListButton';
 import ClearListButton from '../ClearListButton/ClearListButton';
 import CombinedShoppingList from '../CombinedShoppingList/CombinedShoppingList';
 import RecipeGroupedShoppingList from '../RecipeGroupedShoppingList/RecipeGroupedShoppingList';
+import ShareListButton from '../ShareListButton/ShareListButton';
 import styles from './ShoppingListView.module.css';
 
 interface ShoppingListViewProps {
@@ -18,6 +20,12 @@ interface ShoppingListViewProps {
   initialPreferGrams: boolean;
   // Master ingredients for matching lines in a custom list
   ingredientOptions?: IngredientForRecipeEdit[];
+  // The owner's current share token (null if not sharing)
+  shareToken?: string | null;
+  // Viewing someone else's shared list: no editing or sharing controls
+  readOnly?: boolean;
+  // With readOnly: the viewer owns this list (they opened their own share link)
+  isOwner?: boolean;
 }
 
 export type OptimisticShoppingListAction =
@@ -47,6 +55,9 @@ export default function ShoppingListView({
   items,
   initialPreferGrams,
   ingredientOptions = [],
+  shareToken = null,
+  readOnly = false,
+  isOwner = false,
 }: ShoppingListViewProps) {
   const [preferGrams, setPreferGrams] = useState(initialPreferGrams);
   const [optimisticItems, dispatchOptimistic] = useOptimistic(
@@ -69,13 +80,33 @@ export default function ShoppingListView({
     <div>
       <div className={styles.header}>
         <h1>Shopping List</h1>
-        <div className={styles.actions}>
-          <AddCustomListButton ingredientOptions={ingredientOptions} />
-          <ClearListButton
-            onClear={() => dispatchOptimistic({ type: 'clear' })}
-          />
-        </div>
+        {!readOnly && (
+          <div className={styles.actions}>
+            <AddCustomListButton ingredientOptions={ingredientOptions} />
+            <ShareListButton initialToken={shareToken} />
+            <ClearListButton
+              onClear={() => dispatchOptimistic({ type: 'clear' })}
+            />
+          </div>
+        )}
       </div>
+      {readOnly && (
+        <p className={styles.readOnlyNote}>
+          {isOwner ? (
+            <>
+              This is the read-only view people with your link see.{' '}
+              <Link href="/shopping-list" className={styles.ownerLink}>
+                Back to Your List
+              </Link>
+            </>
+          ) : (
+            <>
+              This list was shared with you. It&apos;s read-only, and refreshing
+              the page shows the latest.
+            </>
+          )}
+        </p>
+      )}
       <Tabs
         label="Shopping list view"
         tabs={[
@@ -88,6 +119,7 @@ export default function ShoppingListView({
                 onOptimisticUpdate={dispatchOptimistic}
                 preferGrams={preferGrams}
                 onToggleUnits={handleToggleUnits}
+                readOnly={readOnly}
               />
             ),
           },
@@ -99,6 +131,7 @@ export default function ShoppingListView({
                 groups={byRecipe}
                 combinedItems={combined}
                 onOptimisticUpdate={dispatchOptimistic}
+                readOnly={readOnly}
               />
             ),
           },

@@ -57,12 +57,15 @@ export function createSupabaseMock({
   claims = user ? { sub: user.id } : null,
   tables = {},
   storage,
+  rpc = {},
 }: {
   user?: { id: string; app_metadata?: Record<string, unknown> } | null;
   /** What `auth.getClaims()` resolves to; defaults to the user's id as `sub`. */
   claims?: { sub: string } | null;
   tables?: Record<string, QueryResult[]>;
   storage?: Record<string, unknown>;
+  /** What `rpc(fn)` resolves to, keyed by function name. */
+  rpc?: Record<string, QueryResult>;
 } = {}) {
   const builders: Record<string, QueryBuilder[]> = {};
   const calls: Record<string, number> = {};
@@ -76,8 +79,13 @@ export function createSupabaseMock({
     return builder;
   });
 
+  const rpcMock = jest.fn((fn: string) =>
+    Promise.resolve({ data: null, error: null, ...rpc[fn] }),
+  );
+
   return {
     from,
+    rpc: rpcMock,
     builders,
     auth: {
       getClaims: jest.fn().mockResolvedValue({ data: { claims } }),

@@ -11,6 +11,7 @@ import {
   transformIngredientsForEdit,
   transformRecipe,
   transformRecipeForEdit,
+  transformSharedShoppingList,
   transformShoppingListItems,
 } from './transforms';
 
@@ -452,5 +453,63 @@ describe('transformShoppingListItems', () => {
 
   it('returns [] for no items', () => {
     expect(transformShoppingListItems([])).toEqual([]);
+  });
+});
+
+describe('transformSharedShoppingList', () => {
+  const row = {
+    id: 's1',
+    recipe_id: 'r1',
+    recipe_name: 'Cake',
+    name: 'flour',
+    quantity: '1 cup',
+    normalized_ingredient_id: 10,
+    purchased: true,
+    ingredient: { name: 'All-purpose flour', category: 'Flours & Starches' },
+  };
+
+  it('returns null for an unknown or revoked token', () => {
+    expect(transformSharedShoppingList(null)).toBeNull();
+  });
+
+  it('returns [] for a valid link to an empty list', () => {
+    expect(transformSharedShoppingList([])).toEqual([]);
+  });
+
+  it('returns [] when the payload is not an array', () => {
+    expect(transformSharedShoppingList({ id: 's1' })).toEqual([]);
+  });
+
+  it('maps rows and keeps the purchased state', () => {
+    expect(transformSharedShoppingList([row])).toEqual([
+      expect.objectContaining({
+        id: 's1',
+        recipeId: 'r1',
+        normalizedIngredientName: 'All-purpose flour',
+        category: 'Flours & Starches',
+        purchased: true,
+      }),
+    ]);
+  });
+
+  it('accepts rows with no matching ingredient', () => {
+    expect(
+      transformSharedShoppingList([
+        { ...row, normalized_ingredient_id: null, ingredient: null },
+      ]),
+    ).toEqual([expect.objectContaining({ category: 'Other' })]);
+  });
+
+  it('drops malformed rows', () => {
+    expect(
+      transformSharedShoppingList([
+        row,
+        { ...row, id: 2 },
+        { ...row, purchased: 'yes' },
+        { ...row, ingredient: { name: 'x' } },
+        'nope',
+        null,
+      ]),
+    ).toHaveLength(1);
   });
 });

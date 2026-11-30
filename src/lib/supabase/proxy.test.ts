@@ -24,16 +24,19 @@ describe('updateSession', () => {
       getClaims.mockResolvedValue({ data: { claims: null } });
     });
 
-    it.each(['/recipes/1', '/shopping-list', '/loginish', '/authors'])(
-      'redirects %s to /auth/login',
-      async (path) => {
-        const response = await updateSession(request(path));
-        expect(response.status).toBe(307);
-        expect(new URL(response.headers.get('location')!).pathname).toBe(
-          '/auth/login',
-        );
-      },
-    );
+    it.each([
+      '/recipes/1',
+      '/shopping-list',
+      '/shopping-list/sharedlists',
+      '/loginish',
+      '/authors',
+    ])('redirects %s to /auth/login', async (path) => {
+      const response = await updateSession(request(path));
+      expect(response.status).toBe(307);
+      expect(new URL(response.headers.get('location')!).pathname).toBe(
+        '/auth/login',
+      );
+    });
 
     it.each([
       '/',
@@ -42,6 +45,7 @@ describe('updateSession', () => {
       '/auth',
       '/auth/login',
       '/auth/sign-up',
+      '/shopping-list/shared/abc123',
     ])('lets %s through', async (path) => {
       const response = await updateSession(request(path));
       expect(response.headers.get('location')).toBeNull();

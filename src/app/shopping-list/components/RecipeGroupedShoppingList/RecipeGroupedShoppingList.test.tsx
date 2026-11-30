@@ -189,4 +189,20 @@ describe('RecipeGroupedShoppingList', () => {
       screen.queryByRole('link', { name: 'Party' }),
     ).not.toBeInTheDocument();
   });
+
+  it('hides the remove buttons when read only', () => {
+    render(
+      <RecipeGroupedShoppingList
+        groups={groups}
+        combinedItems={combinedItems}
+        onOptimisticUpdate={jest.fn()}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByText('Recipe A')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Remove/ }),
+    ).not.toBeInTheDocument();
+  });
 });

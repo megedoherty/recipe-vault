@@ -345,12 +345,33 @@ export type Database = {
           },
         ];
       };
+      shopping_list_share: {
+        Row: {
+          created_at: string;
+          id: string;
+          owner_id: string;
+          token: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          owner_id: string;
+          token?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          owner_id?: string;
+          token?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      get_shared_shopping_list: { Args: { p_token: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

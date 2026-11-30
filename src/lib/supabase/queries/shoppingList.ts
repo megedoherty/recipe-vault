@@ -1,7 +1,10 @@
 import { ShoppingListItem } from '@/types';
 
 import { createClient } from '../server';
-import { transformShoppingListItems } from '../transforms';
+import {
+  transformSharedShoppingList,
+  transformShoppingListItems,
+} from '../transforms';
 
 export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
   const supabase = await createClient();
@@ -26,4 +29,52 @@ export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
   }
 
   return transformShoppingListItems(data);
+}
+
+/**
+ * The current user's share token, or null when they aren't sharing.
+ */
+export async function getMyShoppingListShareToken(): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub;
+
+  if (!userId) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from('shopping_list_share')
+    .select('token')
+    .eq('owner_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    console.error(error);
+    return null;
+  }
+
+  return data?.token ?? null;
+}
+
+/**
+ * The owner's live shopping list for a share token. Returns null when the
+ * token is unknown or revoked (callers should 404), and [] for a valid link
+ * to an empty list. Works signed out: the database function only returns the
+ * token owner's rows.
+ */
+export async function getSharedShoppingListItems(
+  token: string,
+): Promise<ShoppingListItem[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_shared_shopping_list', {
+    p_token: token,
+  });
+
+  if (error) {
+    console.error(error);
+    return null;
+  }
+
+  return transformSharedShoppingList(data);
 }

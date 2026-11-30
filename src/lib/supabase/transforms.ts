@@ -276,3 +276,52 @@ export function transformShoppingListItems(
     purchased: item.purchased,
   }));
 }
+
+function isValidIngredientSummary(
+  data: unknown,
+): data is NonNullable<ShoppingListItemDb['ingredient']> {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'name' in data &&
+    typeof data.name === 'string' &&
+    'category' in data &&
+    typeof data.category === 'string'
+  );
+}
+
+function isValidShoppingListItemDb(data: unknown): data is ShoppingListItemDb {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'id' in data &&
+    typeof data.id === 'string' &&
+    'name' in data &&
+    typeof data.name === 'string' &&
+    'purchased' in data &&
+    typeof data.purchased === 'boolean' &&
+    'ingredient' in data &&
+    (data.ingredient === null || isValidIngredientSummary(data.ingredient))
+  );
+}
+
+/**
+ * Converts the jsonb returned by get_shared_shopping_list into FE items.
+ * `null` means the share token is unknown or revoked; rows that don't match
+ * the expected shape are dropped.
+ */
+export function transformSharedShoppingList(
+  data: Json | null,
+): ShoppingListItem[] | null {
+  if (data === null) {
+    return null;
+  }
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  // Widening to unknown[] needs no cast; the guard does the real checking
+  const rows: unknown[] = data;
+
+  return transformShoppingListItems(rows.filter(isValidShoppingListItemDb));
+}
