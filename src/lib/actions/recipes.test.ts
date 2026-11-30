@@ -51,11 +51,13 @@ type Supabase = ReturnType<typeof createSupabaseMock>;
 const setup = (
   tables: Record<string, QueryResult[]> = {},
   user: { id: string; app_metadata?: Record<string, unknown> } | null = USER,
+  rpc: Record<string, QueryResult> = {},
 ) => {
   const remove = jest.fn().mockResolvedValue({ error: null });
   const supabase = createSupabaseMock({
     user,
     tables,
+    rpc,
     storage: { from: jest.fn(() => ({ remove })) },
   });
   (createClient as jest.Mock).mockResolvedValue(supabase);
@@ -66,7 +68,16 @@ const setup = (
 
 /** The builder for `table` on which `method` was called. */
 const builderFor = (supabase: Supabase, table: string, method: string) =>
-  supabase.builders[table].find((b) => b[method].mock.calls.length > 0);
+  supabase.builders[table]?.find((b) => b[method].mock.calls.length > 0);
+
+/** The arguments of the first `rpc(fn)` call. */
+const rpcArgs = (supabase: Supabase, fn: string) => {
+  const calls = supabase.rpc.mock.calls as unknown as [
+    string,
+    Record<string, unknown>,
+  ][];
+  return calls.find(([name]) => name === fn)?.[1] ?? {};
+};
 
 const redirectTo = (url: string) => `NEXT_REDIRECT:${url}`;
 
@@ -172,22 +183,20 @@ describe('recipe actions', () => {
         makeFormData(formFields),
       );
 
-    const tables = (): Record<string, QueryResult[]> => ({
-      recipe: [{ data: { id: 'new-id' } }],
-    });
+    const rpcOk = { create_recipe: { data: 'new-id' } };
 
     it('fails when signed out', async () => {
-      const { supabase } = setup(tables(), null);
+      const { supabase } = setup({}, null, rpcOk);
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'User not found',
       });
-      expect(supabase.from).not.toHaveBeenCalled();
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it('rejects a URL the user already imported, linking to the existing recipe', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
       mockFindBySourceUrl.mockResolvedValue({ id: 'old-id', name: 'Pancakes' });
 
       await expect(run()).resolves.toEqual({
@@ -199,36 +208,34 @@ describe('recipe actions', () => {
       expect(mockFindBySourceUrl).toHaveBeenCalledWith(
         'https://example.com/pancakes',
       );
-      expect(supabase.from).not.toHaveBeenCalledWith('recipe');
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it('stores a normalized source URL, and null when blank', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
 
       await expect(
         run({ sourceUrl: ' https://Example.com/pancakes/?utm_source=x#top ' }),
       ).rejects.toThrow(redirectTo('/recipes/new-id'));
 
-      expect(
-        builderFor(supabase, 'recipe', 'insert')?.insert,
-      ).toHaveBeenCalledWith(
+      expect(rpcArgs(supabase, 'create_recipe').p_recipe).toEqual(
         expect.objectContaining({ source_url: 'https://example.com/pancakes' }),
       );
 
-      const blank = setup(tables());
+      const blank = setup({}, USER, rpcOk);
       mockFindBySourceUrl.mockClear();
       await expect(run({ sourceUrl: '' })).rejects.toThrow(
         redirectTo('/recipes/new-id'),
       );
       expect(mockFindBySourceUrl).not.toHaveBeenCalled();
-      expect(
-        builderFor(blank.supabase, 'recipe', 'insert')?.insert,
-      ).toHaveBeenCalledWith(expect.objectContaining({ source_url: null }));
+      expect(rpcArgs(blank.supabase, 'create_recipe').p_recipe).toEqual(
+        expect.objectContaining({ source_url: null }),
+      );
     });
 
-    it('maps a unique violation on insert to the duplicate error with the existing id', async () => {
-      setup({
-        recipe: [{ data: null, error: { code: '23505', message: 'dup' } }],
+    it('maps a unique violation to the duplicate error with the existing id', async () => {
+      setup({}, USER, {
+        create_recipe: { error: { code: '23505', message: 'dup' } },
       });
       // Not found by the pre-check (race), but found once the insert collides
       mockFindBySourceUrl
@@ -244,8 +251,8 @@ describe('recipe actions', () => {
     });
 
     it('omits the existing id when it cannot be found', async () => {
-      setup({
-        recipe: [{ data: null, error: { code: '23505', message: 'dup' } }],
+      setup({}, USER, {
+        create_recipe: { error: { code: '23505', message: 'dup' } },
       });
 
       await expect(run()).resolves.toEqual({
@@ -254,70 +261,73 @@ describe('recipe actions', () => {
       });
     });
 
-    it('creates the recipe, ingredients and equipment, then redirects', async () => {
-      const { supabase } = setup(tables());
+    it('creates the recipe, ingredients and equipment in one call, then redirects', async () => {
+      const { supabase } = setup({}, USER, rpcOk);
 
       await expect(run()).rejects.toThrow(redirectTo('/recipes/new-id'));
 
-      expect(
-        builderFor(supabase, 'recipe', 'insert')?.insert,
-      ).toHaveBeenCalledWith({
-        user_id: 'user-1',
-        name: 'Pancakes',
-        category_id: 2,
-        source_url: 'https://example.com/pancakes',
-        image_url: null,
-        // Empty steps/sections are dropped; links to unsaved ingredients are removed
-        instructions: [
+      expect(supabase.rpc).toHaveBeenCalledTimes(1);
+      expect(rpcArgs(supabase, 'create_recipe')).toEqual({
+        // No user_id: the function takes it from the session
+        p_recipe: {
+          name: 'Pancakes',
+          category_id: 2,
+          source_url: 'https://example.com/pancakes',
+          image_url: null,
+          // Empty steps/sections are dropped; links to unsaved ingredients are removed
+          instructions: [
+            {
+              id: 'i1',
+              title: null,
+              steps: [{ id: 'st1', text: 'Mix', ingredientIds: ['a'] }],
+            },
+          ],
+          ingredient_section_order: ['Batter', null],
+          instruction_section_order: ['i1', 'i2'],
+          servings: 4,
+          // Zero-day locations are filtered out
+          storage: [{ location: 'Fridge', days: 5 }],
+          notes: 'Serve warm',
+          meal_type_id: 3,
+          occasion_id: null,
+        },
+        // Nameless ingredients are skipped; positions are per section. The
+        // function sets recipe_id.
+        p_ingredients: [
           {
-            id: 'i1',
-            title: null,
-            steps: [{ id: 'st1', text: 'Mix', ingredientIds: ['a'] }],
+            id: 'a',
+            name: 'Flour',
+            quantity: '1 cup',
+            section: 'Batter',
+            ingredient_id: 10,
+            position: 0,
+          },
+          {
+            id: 'c',
+            name: 'Milk',
+            quantity: null,
+            section: null,
+            ingredient_id: null,
+            position: 0,
           },
         ],
-        ingredient_section_order: ['Batter', null],
-        instruction_section_order: ['i1', 'i2'],
-        servings: 4,
-        // Zero-day locations are filtered out
-        storage: [{ location: 'Fridge', days: 5 }],
-        notes: 'Serve warm',
-        meal_type_id: 3,
-        occasion_id: null,
+        p_equipment_ids: [1, 2],
       });
-      // Nameless ingredients are skipped; positions are per section
-      expect(
-        builderFor(supabase, 'recipe_ingredient', 'insert')?.insert,
-      ).toHaveBeenCalledWith([
-        {
-          id: 'a',
-          name: 'Flour',
-          quantity: '1 cup',
-          section: 'Batter',
-          recipe_id: 'new-id',
-          ingredient_id: 10,
-          position: 0,
-        },
-        {
-          id: 'c',
-          name: 'Milk',
-          quantity: null,
-          section: null,
-          recipe_id: 'new-id',
-          ingredient_id: null,
-          position: 0,
-        },
-      ]);
-      expect(
-        builderFor(supabase, 'recipe_equipment', 'insert')?.insert,
-      ).toHaveBeenCalledWith([
-        { recipe_id: 'new-id', equipment_id: 1 },
-        { recipe_id: 'new-id', equipment_id: 2 },
-      ]);
+      // Nothing is written outside the function
+      expect(supabase.from).not.toHaveBeenCalled();
       expect(mockUpload).not.toHaveBeenCalled();
     });
 
+    it('sends an empty equipment list when none is selected', async () => {
+      const { supabase } = setup({}, USER, rpcOk);
+
+      await expect(run({}, [])).rejects.toThrow(redirectTo('/recipes/new-id'));
+
+      expect(rpcArgs(supabase, 'create_recipe').p_equipment_ids).toEqual([]);
+    });
+
     it('stores null ids for blank category and meal type, and keeps both storage locations', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
 
       await expect(
         run({
@@ -328,9 +338,7 @@ describe('recipe actions', () => {
         }),
       ).rejects.toThrow(redirectTo('/recipes/new-id'));
 
-      expect(
-        builderFor(supabase, 'recipe', 'insert')?.insert,
-      ).toHaveBeenCalledWith(
+      expect(rpcArgs(supabase, 'create_recipe').p_recipe).toEqual(
         expect.objectContaining({
           category_id: null,
           meal_type_id: null,
@@ -343,66 +351,44 @@ describe('recipe actions', () => {
       );
     });
 
-    it('returns the database error when the recipe insert fails', async () => {
-      setup({ recipe: [{ error: { message: 'insert failed' } }] });
+    it('returns the database error when the create fails', async () => {
+      setup({}, USER, {
+        create_recipe: { error: { message: 'insert failed' } },
+      });
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'insert failed',
       });
+      expect(mockUpload).not.toHaveBeenCalled();
     });
 
     it('returns a default error when no recipe id comes back', async () => {
-      setup({ recipe: [{ data: null }] });
+      setup({}, USER, { create_recipe: { data: null } });
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'Failed to create recipe',
       });
-    });
-
-    it('returns the error when inserting ingredients fails', async () => {
-      const { supabase } = setup({
-        ...tables(),
-        recipe_ingredient: [{ error: { message: 'ingredients failed' } }],
-      });
-
-      await expect(run()).resolves.toEqual({
-        success: false,
-        error: 'ingredients failed',
-      });
-      expect(supabase.builders.recipe_equipment).toBeUndefined();
-    });
-
-    it('returns the error when inserting equipment fails', async () => {
-      setup({
-        ...tables(),
-        recipe_equipment: [{ error: { message: 'equipment failed' } }],
-      });
-
-      await expect(run()).resolves.toEqual({
-        success: false,
-        error: 'equipment failed',
-      });
       expect(mockUpload).not.toHaveBeenCalled();
     });
 
     it('keeps an image that is already in our storage without re-uploading', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
       const existing = imageUrl('mine.jpg');
 
       await expect(run({ imageUrl: existing })).rejects.toThrow(
         redirectTo('/recipes/new-id'),
       );
 
-      expect(
-        builderFor(supabase, 'recipe', 'insert')?.insert,
-      ).toHaveBeenCalledWith(expect.objectContaining({ image_url: existing }));
+      expect(rpcArgs(supabase, 'create_recipe').p_recipe).toEqual(
+        expect.objectContaining({ image_url: existing }),
+      );
       expect(mockUpload).not.toHaveBeenCalled();
     });
 
     it('uploads an external image after saving and updates the recipe', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
       mockUpload.mockResolvedValue(imageUrl('uploaded.jpg'));
 
       await expect(
@@ -421,7 +407,7 @@ describe('recipe actions', () => {
     });
 
     it('flags an image error in the redirect when the upload fails', async () => {
-      const { supabase } = setup(tables());
+      const { supabase } = setup({}, USER, rpcOk);
       mockUpload.mockResolvedValue(null);
 
       await expect(
@@ -433,18 +419,31 @@ describe('recipe actions', () => {
   });
 
   describe('updateRecipe', () => {
-    const existing = (overrides: Record<string, unknown> = {}) => ({
-      data: { image_url: null, user_id: 'user-1', ...overrides },
-    });
-
-    const tables = (
-      overrides: Record<string, QueryResult[]> = {},
-      current: Record<string, unknown> = {},
-    ): Record<string, QueryResult[]> => ({
-      recipe: [existing(current), { data: { id: 'r1' } }],
-      recipe_ingredient: [{ data: [{ id: 'a' }, { id: 'old' }] }],
-      ...overrides,
-    });
+    /** The recipe as it is in the database before the update. */
+    const arrange = ({
+      current = {},
+      user = USER,
+      rpc = { update_recipe: { data: 'r1' } },
+    }: {
+      current?: Record<string, unknown> | null;
+      user?: { id: string; app_metadata?: Record<string, unknown> } | null;
+      rpc?: Record<string, QueryResult>;
+    } = {}) =>
+      setup(
+        {
+          recipe: [
+            {
+              data: current && {
+                image_url: null,
+                user_id: 'user-1',
+                ...current,
+              },
+            },
+          ],
+        },
+        user,
+        rpc,
+      );
 
     const run = (
       formFields: Record<string, string> = {},
@@ -460,14 +459,9 @@ describe('recipe actions', () => {
       );
 
     it('returns the duplicate error with the existing id when the new URL is taken', async () => {
-      setup(
-        tables({
-          recipe: [
-            existing(),
-            { data: null, error: { code: '23505', message: 'dup' } },
-          ],
-        }),
-      );
+      arrange({
+        rpc: { update_recipe: { error: { code: '23505', message: 'dup' } } },
+      });
       mockFindBySourceUrl.mockResolvedValue({ id: 'other-id', name: 'Pie' });
 
       await expect(run()).resolves.toEqual({
@@ -479,133 +473,108 @@ describe('recipe actions', () => {
     });
 
     it('fails when signed out', async () => {
-      const { supabase } = setup(tables(), null);
+      const { supabase } = arrange({ user: null });
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'User not found',
       });
       expect(supabase.from).not.toHaveBeenCalled();
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it("refuses to modify someone else's recipe", async () => {
-      const { supabase } = setup(tables({}, { user_id: 'user-2' }));
+      const { supabase } = arrange({ current: { user_id: 'user-2' } });
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'Recipe not found',
       });
-      expect(builderFor(supabase, 'recipe', 'update')).toBeUndefined();
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it('refuses when the recipe does not exist', async () => {
-      setup(tables({ recipe: [{ data: null }] }));
+      const { supabase } = arrange({ current: null });
 
       await expect(run()).resolves.toEqual({
         success: false,
         error: 'Recipe not found',
       });
+      expect(supabase.rpc).not.toHaveBeenCalled();
     });
 
     it("lets an admin modify someone else's recipe", async () => {
-      setup(tables({}, { user_id: 'user-2' }), ADMIN);
+      arrange({ current: { user_id: 'user-2' }, user: ADMIN });
 
       await expect(run()).rejects.toThrow(redirectTo('/recipes/r1'));
     });
 
-    it('saves the recipe, prunes and upserts ingredients, replaces equipment', async () => {
-      const { supabase } = setup(tables());
+    it('saves the recipe, ingredients and equipment in one call', async () => {
+      const { supabase } = arrange();
 
       await expect(run()).rejects.toThrow(redirectTo('/recipes/r1'));
 
-      const update = builderFor(supabase, 'recipe', 'update');
-      expect(update?.update).toHaveBeenCalledWith({
-        name: 'Pancakes',
-        instructions: [
+      expect(supabase.rpc).toHaveBeenCalledTimes(1);
+      expect(rpcArgs(supabase, 'update_recipe')).toEqual({
+        p_recipe_id: 'r1',
+        p_recipe: {
+          name: 'Pancakes',
+          instructions: [
+            {
+              id: 'i1',
+              title: null,
+              steps: [{ id: 'st1', text: 'Mix', ingredientIds: ['a'] }],
+            },
+          ],
+          image_url: null,
+          source_url: 'https://example.com/pancakes',
+          category_id: 2,
+          ingredient_section_order: ['Batter'],
+          instruction_section_order: ['i1', 'i2'],
+          servings: 4,
+          storage: [{ location: 'Fridge', days: 5 }],
+          notes: 'Serve warm',
+          meal_type_id: 3,
+          occasion_id: null,
+        },
+        // Ingredients missing from this list are deleted by the function
+        p_ingredients: [
           {
-            id: 'i1',
-            title: null,
-            steps: [{ id: 'st1', text: 'Mix', ingredientIds: ['a'] }],
+            id: 'a',
+            name: 'Flour',
+            quantity: '1 cup',
+            section: 'Batter',
+            ingredient_id: 10,
+            position: 0,
+          },
+          {
+            id: 'c',
+            name: 'Milk',
+            quantity: null,
+            section: null,
+            ingredient_id: null,
+            position: 0,
           },
         ],
-        image_url: null,
-        source_url: 'https://example.com/pancakes',
-        category_id: 2,
-        ingredient_section_order: ['Batter'],
-        instruction_section_order: ['i1', 'i2'],
-        servings: 4,
-        storage: [{ location: 'Fridge', days: 5 }],
-        notes: 'Serve warm',
-        meal_type_id: 3,
-        occasion_id: null,
+        p_equipment_ids: [4],
       });
-      expect(update?.eq).toHaveBeenCalledWith('id', 'r1');
 
-      // 'old' is no longer in the form, so it is deleted
-      const del = builderFor(supabase, 'recipe_ingredient', 'delete');
-      expect(del?.in).toHaveBeenCalledWith('id', ['old']);
-
-      const upsert = builderFor(supabase, 'recipe_ingredient', 'upsert');
-      expect(upsert?.upsert).toHaveBeenCalledWith([
-        expect.objectContaining({
-          id: 'a',
-          recipe_id: 'r1',
-          ingredient_id: 10,
-        }),
-        expect.objectContaining({
-          id: 'c',
-          recipe_id: 'r1',
-          ingredient_id: null,
-        }),
-      ]);
-
-      expect(
-        builderFor(supabase, 'recipe_equipment', 'delete')?.eq,
-      ).toHaveBeenCalledWith('recipe_id', 'r1');
-      expect(
-        builderFor(supabase, 'recipe_equipment', 'insert')?.insert,
-      ).toHaveBeenCalledWith([{ recipe_id: 'r1', equipment_id: 4 }]);
+      // Only the ownership lookup touches a table directly
+      expect(Object.keys(supabase.builders)).toEqual(['recipe']);
     });
 
-    it('does not delete ingredients when none were removed', async () => {
-      const { supabase } = setup(
-        tables({ recipe_ingredient: [{ data: [{ id: 'a' }, { id: 'c' }] }] }),
-      );
-
-      await expect(run()).rejects.toThrow(redirectTo('/recipes/r1'));
-
-      expect(
-        builderFor(supabase, 'recipe_ingredient', 'delete'),
-      ).toBeUndefined();
-    });
-
-    it('treats a missing ingredient list as nothing to delete', async () => {
-      const { supabase } = setup(
-        tables({ recipe_ingredient: [{ data: null }] }),
-      );
-
-      await expect(run()).rejects.toThrow(redirectTo('/recipes/r1'));
-
-      expect(
-        builderFor(supabase, 'recipe_ingredient', 'delete'),
-      ).toBeUndefined();
-    });
-
-    it('skips the equipment insert when none is selected', async () => {
-      const { supabase } = setup(tables());
+    it('sends an empty equipment list when none is selected', async () => {
+      const { supabase } = arrange();
 
       await expect(run({}, [])).rejects.toThrow(redirectTo('/recipes/r1'));
 
-      expect(builderFor(supabase, 'recipe_equipment', 'delete')).toBeDefined();
-      expect(
-        builderFor(supabase, 'recipe_equipment', 'insert'),
-      ).toBeUndefined();
+      expect(rpcArgs(supabase, 'update_recipe').p_equipment_ids).toEqual([]);
     });
 
     describe('images', () => {
       it('does not upload or touch storage when the image is unchanged', async () => {
         const current = imageUrl('same.jpg');
-        const { remove } = setup(tables({}, { image_url: current }));
+        const { remove } = arrange({ current: { image_url: current } });
 
         await expect(run({ imageUrl: current })).rejects.toThrow(
           redirectTo('/recipes/r1'),
@@ -616,9 +585,9 @@ describe('recipe actions', () => {
       });
 
       it('uploads a new external image and removes the previous one from storage', async () => {
-        const { supabase, remove } = setup(
-          tables({}, { image_url: `${imageUrl('old.jpg')}?v=1` }),
-        );
+        const { supabase, remove } = arrange({
+          current: { image_url: `${imageUrl('old.jpg')}?v=1` },
+        });
         mockUpload.mockResolvedValue(imageUrl('new.jpg'));
 
         await expect(
@@ -629,9 +598,7 @@ describe('recipe actions', () => {
           'https://example.com/pic.jpg',
           'r1',
         );
-        expect(
-          builderFor(supabase, 'recipe', 'update')?.update,
-        ).toHaveBeenCalledWith(
+        expect(rpcArgs(supabase, 'update_recipe').p_recipe).toEqual(
           expect.objectContaining({ image_url: imageUrl('new.jpg') }),
         );
         expect(supabase.storage.from).toHaveBeenCalledWith('recipe-images');
@@ -640,52 +607,54 @@ describe('recipe actions', () => {
 
       it('keeps the current image and flags an error when the upload fails', async () => {
         const current = imageUrl('old.jpg');
-        const { supabase, remove } = setup(tables({}, { image_url: current }));
+        const { supabase, remove } = arrange({
+          current: { image_url: current },
+        });
         mockUpload.mockResolvedValue(null);
 
         await expect(
           run({ imageUrl: 'https://example.com/pic.jpg' }),
         ).rejects.toThrow(redirectTo('/recipes/r1?imageError=1'));
 
-        expect(
-          builderFor(supabase, 'recipe', 'update')?.update,
-        ).toHaveBeenCalledWith(expect.objectContaining({ image_url: current }));
+        expect(rpcArgs(supabase, 'update_recipe').p_recipe).toEqual(
+          expect.objectContaining({ image_url: current }),
+        );
         expect(remove).not.toHaveBeenCalled();
       });
 
       it('accepts an image URL that is already in our storage without uploading', async () => {
         const next = imageUrl('other.jpg');
-        const { supabase } = setup(tables());
+        const { supabase } = arrange();
 
         await expect(run({ imageUrl: next })).rejects.toThrow(
           redirectTo('/recipes/r1'),
         );
 
         expect(mockUpload).not.toHaveBeenCalled();
-        expect(
-          builderFor(supabase, 'recipe', 'update')?.update,
-        ).toHaveBeenCalledWith(expect.objectContaining({ image_url: next }));
+        expect(rpcArgs(supabase, 'update_recipe').p_recipe).toEqual(
+          expect.objectContaining({ image_url: next }),
+        );
       });
 
       it('removes the previous stored image when the image is cleared', async () => {
-        const { supabase, remove } = setup(
-          tables({}, { image_url: imageUrl('old.jpg') }),
-        );
+        const { supabase, remove } = arrange({
+          current: { image_url: imageUrl('old.jpg') },
+        });
 
         await expect(run({ imageUrl: '' })).rejects.toThrow(
           redirectTo('/recipes/r1'),
         );
 
-        expect(
-          builderFor(supabase, 'recipe', 'update')?.update,
-        ).toHaveBeenCalledWith(expect.objectContaining({ image_url: null }));
+        expect(rpcArgs(supabase, 'update_recipe').p_recipe).toEqual(
+          expect.objectContaining({ image_url: null }),
+        );
         expect(remove).toHaveBeenCalledWith(['old.jpg']);
       });
 
       it('does not try to remove an image that is not in our storage', async () => {
-        const { remove } = setup(
-          tables({}, { image_url: 'https://example.com/old.jpg' }),
-        );
+        const { remove } = arrange({
+          current: { image_url: 'https://example.com/old.jpg' },
+        });
 
         await expect(run({ imageUrl: '' })).rejects.toThrow(
           redirectTo('/recipes/r1'),
@@ -695,9 +664,9 @@ describe('recipe actions', () => {
       });
 
       it('still saves when removing the old image fails', async () => {
-        const { remove } = setup(
-          tables({}, { image_url: imageUrl('old.jpg') }),
-        );
+        const { remove } = arrange({
+          current: { image_url: imageUrl('old.jpg') },
+        });
         remove.mockResolvedValue({ error: { message: 'gone' } });
 
         await expect(run({ imageUrl: '' })).rejects.toThrow(
@@ -705,91 +674,63 @@ describe('recipe actions', () => {
         );
 
         expect(consoleError).toHaveBeenCalledWith(
-          'Error deleting old image from storage:',
+          'Error deleting image from storage:',
           { message: 'gone' },
         );
+      });
+
+      it('keeps the previous stored image when the save fails', async () => {
+        const { remove } = arrange({
+          current: { image_url: imageUrl('old.jpg') },
+          rpc: { update_recipe: { error: { message: 'update failed' } } },
+        });
+
+        await expect(run({ imageUrl: '' })).resolves.toEqual({
+          success: false,
+          error: 'update failed',
+        });
+
+        expect(remove).not.toHaveBeenCalled();
+      });
+
+      it('deletes the newly uploaded image, not the old one, when the save fails', async () => {
+        const { remove } = arrange({
+          current: { image_url: imageUrl('old.jpg') },
+          rpc: { update_recipe: { error: { code: '23505', message: 'dup' } } },
+        });
+        mockUpload.mockResolvedValue(imageUrl('new.jpg'));
+
+        await run({ imageUrl: 'https://example.com/pic.jpg' });
+
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith(['new.jpg']);
       });
     });
 
     describe('errors', () => {
       it('returns the database error when the update fails', async () => {
-        const { supabase } = setup(
-          tables({
-            recipe: [existing(), { error: { message: 'update failed' } }],
-          }),
-        );
+        arrange({
+          rpc: { update_recipe: { error: { message: 'update failed' } } },
+        });
 
         await expect(run()).resolves.toEqual({
           success: false,
           error: 'update failed',
         });
-        expect(supabase.builders.recipe_equipment).toBeUndefined();
       });
 
-      it('returns a default error when the update returns no row', async () => {
-        setup(tables({ recipe: [existing(), { data: null }] }));
-
-        await expect(run()).resolves.toEqual({
-          success: false,
-          error: 'Failed to update recipe',
+      it('surfaces a rolled-back ingredient failure from the function', async () => {
+        arrange({
+          rpc: {
+            update_recipe: {
+              error: { message: 'Ingredient does not belong to this recipe' },
+            },
+          },
         });
-      });
-
-      it('returns the error when deleting removed ingredients fails', async () => {
-        setup(
-          tables({
-            recipe_ingredient: [
-              { data: [{ id: 'old' }] },
-              { error: { message: 'delete failed' } },
-            ],
-          }),
-        );
 
         await expect(run()).resolves.toEqual({
           success: false,
-          error: 'delete failed',
-        });
-      });
-
-      it('returns the error when upserting ingredients fails', async () => {
-        setup(
-          tables({
-            recipe_ingredient: [
-              { data: [] },
-              { error: { message: 'upsert failed' } },
-            ],
-          }),
-        );
-
-        await expect(run()).resolves.toEqual({
-          success: false,
-          error: 'upsert failed',
-        });
-      });
-
-      it('returns the error when clearing equipment fails', async () => {
-        setup(
-          tables({
-            recipe_equipment: [{ error: { message: 'clear failed' } }],
-          }),
-        );
-
-        await expect(run()).resolves.toEqual({
-          success: false,
-          error: 'clear failed',
-        });
-      });
-
-      it('returns the error when inserting equipment fails', async () => {
-        setup(
-          tables({
-            recipe_equipment: [{}, { error: { message: 'insert failed' } }],
-          }),
-        );
-
-        await expect(run()).resolves.toEqual({
-          success: false,
-          error: 'insert failed',
+          error: 'Ingredient does not belong to this recipe',
         });
       });
     });

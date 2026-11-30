@@ -116,12 +116,13 @@ const unlinkUnsavedIngredients = (
   );
 
 /**
- * Creates the ingredients insert object for the recipe based on the FE sections object.
+ * Creates the ingredients payload for the create_recipe / update_recipe
+ * database functions based on the FE sections object. The functions set
+ * recipe_id themselves.
  */
-const createIngredientsInsert = (
+const createIngredientsPayload = (
   ingredientSections: RecipeIngredientSectionsEditable[],
-  recipeId: string,
-): RecipeIngredientDb[] => {
+): Omit<RecipeIngredientDb, 'recipe_id'>[] => {
   return ingredientSections
     .flatMap((section) =>
       section.ingredients.map((ingredient, index) => ({
@@ -129,7 +130,6 @@ const createIngredientsInsert = (
         name: ingredient.name,
         quantity: ingredient.quantity,
         section: section.title,
-        recipe_id: recipeId,
         ingredient_id: ingredient.ingredientId
           ? Number(ingredient.ingredientId)
           : null,
@@ -142,8 +142,10 @@ const createIngredientsInsert = (
 /**
  * Add a new recipe to the database.
  *
- * Inserts the recipe info into the recipe table.
- * Inserts the ingredients into the ingredient table with the new recipe ID.
+ * The recipe, its ingredients and its equipment are written together by the
+ * create_recipe database function, in one transaction, so a failure leaves
+ * nothing behind. The image is uploaded afterwards since storage can't join
+ * the transaction.
  */
 export async function addRecipe(
   ingredientSections: RecipeIngredientSectionsEditable[],
@@ -207,11 +209,9 @@ export async function addRecipe(
     },
   ].filter((info) => info.days !== null && info.days > 0);
 
-  // Create recipe first to get the ID
-  const { data, error } = await supabase
-    .from('recipe')
-    .insert({
-      user_id: user.id,
+  // user_id is set by the function from the session, not from the payload
+  const { data: recipeId, error } = await supabase.rpc('create_recipe', {
+    p_recipe: {
       name: recipeName,
       category_id,
       source_url,
@@ -226,15 +226,16 @@ export async function addRecipe(
       notes,
       meal_type_id,
       occasion_id,
-    })
-    .select('id')
-    .single();
+    },
+    p_ingredients: createIngredientsPayload(ingredientSections),
+    p_equipment_ids: selectedEquipment.map((id) => parseInt(id, 10)),
+  });
 
   if (error?.code === UNIQUE_VIOLATION) {
     return duplicateRecipeResponse(source_url);
   }
 
-  if (error || !data || !data.id) {
+  if (error || !recipeId) {
     console.error(error);
     return {
       success: false,
@@ -242,65 +243,30 @@ export async function addRecipe(
     };
   }
 
-  const ingredients: RecipeIngredientDb[] = createIngredientsInsert(
-    ingredientSections,
-    data.id,
-  );
-
-  const { error: ingredientError } = await supabase
-    .from('recipe_ingredient')
-    .insert(ingredients);
-
-  if (ingredientError) {
-    console.error(ingredientError);
-    return {
-      success: false,
-      error: ingredientError?.message ?? 'Failed to create ingredients',
-    };
-  }
-
-  // Insert the equipment into the equipment table
-  const { error: equipmentError } = await supabase
-    .from('recipe_equipment')
-    .insert(
-      selectedEquipment.map((equipmentId) => ({
-        recipe_id: data.id,
-        equipment_id: parseInt(equipmentId),
-      })),
-    );
-
-  if (equipmentError) {
-    console.error(equipmentError);
-    return {
-      success: false,
-      error: equipmentError?.message ?? 'Failed to create equipment',
-    };
-  }
-
   // Upload image if provided and not already a Supabase URL. Done last so a
   // failed insert above doesn't leave an orphaned image in storage.
   let imageFailed = false;
   if (imageUrlInput && !isSupabaseUrl) {
-    const uploadedUrl = await uploadImageFromUrl(imageUrlInput, data.id);
+    const uploadedUrl = await uploadImageFromUrl(imageUrlInput, recipeId);
     imageFailed = !uploadedUrl;
     if (uploadedUrl) {
       // Update recipe with uploaded image URL
       await supabase
         .from('recipe')
         .update({ image_url: uploadedUrl })
-        .eq('id', data.id);
+        .eq('id', recipeId);
     }
   }
 
-  redirect(`/recipes/${data.id}${imageFailed ? IMAGE_ERROR_QUERY : ''}`);
+  redirect(`/recipes/${recipeId}${imageFailed ? IMAGE_ERROR_QUERY : ''}`);
 }
 
 /**
  * Update a recipe in the database.
  *
- * Updates the recipe info in the recipe table.
- * Updates/inserts the ingredients in the ingredient table with the new recipe ID.
- * Deletes any ingredients that are no longer in the FE sections object.
+ * Uploads a changed image first (storage can't join a transaction), then
+ * saves everything else through the update_recipe database function so the
+ * recipe, ingredients and equipment change together or not at all.
  */
 export async function updateRecipe(
   recipeId: string,
@@ -367,6 +333,7 @@ export async function updateRecipe(
   // external URL that next/image can't render
   let image_url: string | null = imageUrlInput || null;
   let imageFailed = false;
+  let newUploadUrl: string | null = null;
   if (
     imageUrlInput &&
     imageUrlInput !== currentImageUrl &&
@@ -374,40 +341,21 @@ export async function updateRecipe(
   ) {
     const uploadedUrl = await uploadImageFromUrl(imageUrlInput, recipeId);
     imageFailed = !uploadedUrl;
+    newUploadUrl = uploadedUrl;
     image_url = uploadedUrl ?? currentImageUrl;
   }
 
-  // Find the recipe's current ingredients so any that were removed can be
-  // deleted below
-  const { data: currentIngredientIds } = await supabase
-    .from('recipe_ingredient')
-    .select('id')
-    .eq('recipe_id', recipeId);
-
-  const ingredients: RecipeIngredientDb[] = createIngredientsInsert(
-    ingredientSections,
-    recipeId,
-  );
-
-  // Identify ingredients to delete
-  const ingredientsToDelete = currentIngredientIds
-    ? currentIngredientIds.filter(
-        (ingredient) => !ingredients.some((i) => i.id === ingredient.id),
-      )
-    : [];
-
-  // Remove links to ingredients that won't exist after this save from all steps
-  const cleanedInstructionSections = unlinkUnsavedIngredients(
-    instructionSections,
-    ingredientSections,
-  );
-
-  // Update recipe with cleaned instruction sections
-  const { data: recipeData, error } = await supabase
-    .from('recipe')
-    .update({
+  // The recipe, its ingredients (removed ones deleted, the rest upserted) and
+  // its equipment are written together by the update_recipe database function,
+  // in one transaction. Links to ingredients that won't exist after this save
+  // are removed from all steps first.
+  const { error } = await supabase.rpc('update_recipe', {
+    p_recipe_id: recipeId,
+    p_recipe: {
       name,
-      instructions: cleanInstructionSections(cleanedInstructionSections),
+      instructions: cleanInstructionSections(
+        unlinkUnsavedIngredients(instructionSections, ingredientSections),
+      ),
       image_url,
       source_url,
       category_id,
@@ -418,104 +366,58 @@ export async function updateRecipe(
       notes,
       meal_type_id,
       occasion_id,
-    })
-    .eq('id', recipeId)
-    .select()
-    .single();
+    },
+    p_ingredients: createIngredientsPayload(ingredientSections),
+    p_equipment_ids: selectedEquipment.map((id) => parseInt(id, 10)),
+  });
+
+  // The save failed, so nothing points at the image we just uploaded. Remove
+  // it so failed attempts (and retries) don't leave orphaned files behind.
+  if (error && newUploadUrl) {
+    await removeStoredImage(supabase, newUploadUrl);
+  }
 
   if (error?.code === UNIQUE_VIOLATION) {
     return duplicateRecipeResponse(source_url);
   }
 
-  if (error || !recipeData) {
+  if (error) {
     console.error(error);
     return {
       success: false,
-      error: error?.message ?? 'Failed to update recipe',
+      error: error.message ?? 'Failed to update recipe',
     };
   }
 
-  // Remove the previous image from storage now that the recipe points to the new one
-  if (
-    (image_url ?? '') !== currentImageUrl &&
-    currentImageUrl.includes('supabase.co')
-  ) {
-    const urlParts = currentImageUrl.split('/recipe-images/');
-    if (urlParts.length === 2) {
-      const { error: storageError } = await supabase.storage
-        .from('recipe-images')
-        .remove([urlParts[1].split('?')[0]]);
-
-      if (storageError) {
-        console.error('Error deleting old image from storage:', storageError);
-      }
-    }
+  // Remove the previous image from storage now that the recipe points to the
+  // new one. Done only after the save succeeded, so a failed save never leaves
+  // the recipe pointing at a deleted image.
+  if ((image_url ?? '') !== currentImageUrl) {
+    await removeStoredImage(supabase, currentImageUrl);
   }
 
-  // Delete ingredients from database
-  if (ingredientsToDelete.length > 0) {
-    const { error: deleteError } = await supabase
-      .from('recipe_ingredient')
-      .delete()
-      .in(
-        'id',
-        ingredientsToDelete.map((i) => i.id),
-      );
+  redirect(`/recipes/${recipeId}${imageFailed ? IMAGE_ERROR_QUERY : ''}`);
+}
 
-    if (deleteError) {
-      console.error(deleteError);
-      return { success: false, error: deleteError.message };
-    }
+/**
+ * Delete an image from the recipe-images bucket given its public URL. Ignores
+ * URLs that aren't in our bucket; failures are logged, not thrown.
+ */
+async function removeStoredImage(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  imageUrl: string,
+): Promise<void> {
+  if (!imageUrl.includes('supabase.co')) return;
+  const urlParts = imageUrl.split('/recipe-images/');
+  if (urlParts.length !== 2) return;
+
+  const { error } = await supabase.storage
+    .from('recipe-images')
+    .remove([urlParts[1].split('?')[0]]);
+
+  if (error) {
+    console.error('Error deleting image from storage:', error);
   }
-
-  // Update the rest of the ingredients
-  const { error: ingredientError } = await supabase
-    .from('recipe_ingredient')
-    .upsert(ingredients);
-
-  if (ingredientError) {
-    console.error(ingredientError);
-    return {
-      success: false,
-      error: ingredientError?.message ?? 'Failed to update ingredients',
-    };
-  }
-
-  // Update the equipment - delete all existing equipment and insert the new ones
-  const { error: deleteEquipmentError } = await supabase
-    .from('recipe_equipment')
-    .delete()
-    .eq('recipe_id', recipeId);
-
-  if (deleteEquipmentError) {
-    console.error(deleteEquipmentError);
-    return {
-      success: false,
-      error: deleteEquipmentError.message ?? 'Failed to delete equipment',
-    };
-  }
-
-  // Insert the selected equipment (only if there are any)
-  if (selectedEquipment.length > 0) {
-    const { error: equipmentError } = await supabase
-      .from('recipe_equipment')
-      .insert(
-        selectedEquipment.map((equipmentId) => ({
-          recipe_id: recipeId,
-          equipment_id: parseInt(equipmentId, 10),
-        })),
-      );
-
-    if (equipmentError) {
-      console.error(equipmentError);
-      return {
-        success: false,
-        error: equipmentError.message ?? 'Failed to update equipment',
-      };
-    }
-  }
-
-  redirect(`/recipes/${recipeData.id}${imageFailed ? IMAGE_ERROR_QUERY : ''}`);
 }
 
 /**

@@ -371,7 +371,26 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      can_modify_recipe: { Args: { recipe_id: string }; Returns: boolean };
+      create_recipe: {
+        Args: {
+          p_equipment_ids: number[];
+          p_ingredients: Json;
+          p_recipe: Json;
+        };
+        Returns: string;
+      };
       get_shared_shopping_list: { Args: { p_token: string }; Returns: Json };
+      is_admin: { Args: never; Returns: boolean };
+      update_recipe: {
+        Args: {
+          p_equipment_ids: number[];
+          p_ingredients: Json;
+          p_recipe: Json;
+          p_recipe_id: string;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

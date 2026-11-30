@@ -12,6 +12,7 @@
  * RLS_TEST_ANON_KEY and RLS_TEST_SERVICE_KEY yourself. Keys are never printed.
  */
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 
 // Projects this script must never touch.
 const PRODUCTION_REFS = ['izogogrmawhnildegyug'];
@@ -565,6 +566,237 @@ check(
   JSON.stringify(sharedRevoked),
 );
 
+// --- create_recipe / update_recipe (atomic recipe writes) ---------------------
+const callFn = (fn, body, token) =>
+  api(`/rest/v1/rpc/${fn}`, { method: 'POST', token, body });
+const getRecipe = async (id) =>
+  (await api(`/rest/v1/recipe?id=eq.${id}&select=name,user_id`)).json?.[0];
+const ingredientIds = async (id) =>
+  (
+    await api(`/rest/v1/recipe_ingredient?recipe_id=eq.${id}&select=id`)
+  ).json?.map((i) => i.id) ?? [];
+const equipmentIds = async (id) =>
+  (
+    await api(
+      `/rest/v1/recipe_equipment?recipe_id=eq.${id}&select=equipment_id`,
+    )
+  ).json?.map((e) => e.equipment_id) ?? [];
+const payload = (name) => ({
+  name,
+  category_id: null,
+  source_url: null,
+  image_url: null,
+  instructions: [],
+  ingredient_section_order: [null],
+  instruction_section_order: [],
+  servings: 2,
+  storage: [],
+  notes: null,
+  meal_type_id: null,
+  occasion_id: null,
+});
+const ingPayload = (id, name) => ({
+  id,
+  name,
+  quantity: null,
+  section: null,
+  position: 0,
+  ingredient_id: null,
+});
+// Larger than any real equipment id, so it breaks the foreign key
+const BAD_EQUIPMENT_ID = 32767;
+
+const ci1 = randomUUID();
+const ci2 = randomUUID();
+const createdName = `fn-created-${stamp}`;
+const created = await callFn(
+  'create_recipe',
+  {
+    p_recipe: payload(createdName),
+    p_ingredients: [ingPayload(ci1, 'a'), ingPayload(ci2, 'b')],
+    p_equipment_ids: [equipId],
+  },
+  A.token,
+);
+const createdId = created.json;
+check(
+  'create_recipe returns the new recipe id',
+  created.status === 200 && typeof createdId === 'string',
+  JSON.stringify(created),
+);
+check(
+  'create_recipe sets user_id from the session',
+  (await getRecipe(createdId))?.user_id === A.id,
+);
+check(
+  'create_recipe writes the ingredients and equipment',
+  (await ingredientIds(createdId)).length === 2 &&
+    (await equipmentIds(createdId)).includes(equipId),
+);
+check(
+  'Signed-out visitor cannot call create_recipe',
+  !allowed(
+    await callFn('create_recipe', {
+      p_recipe: payload(`fn-anon-${stamp}`),
+      p_ingredients: [],
+      p_equipment_ids: [],
+    }),
+  ),
+);
+
+const rollbackName = `fn-rollback-${stamp}`;
+const badCreate = await callFn(
+  'create_recipe',
+  {
+    p_recipe: payload(rollbackName),
+    p_ingredients: [ingPayload(randomUUID(), 'x')],
+    p_equipment_ids: [BAD_EQUIPMENT_ID],
+  },
+  A.token,
+);
+const rolledBack = await api(`/rest/v1/recipe?name=eq.${rollbackName}`);
+check(
+  'create_recipe rolls back the recipe when equipment fails',
+  badCreate.status >= 400 &&
+    rolledBack.status === 200 &&
+    rolledBack.json.length === 0,
+  JSON.stringify({ badCreate, rolledBack }),
+);
+
+// Updating: A drops ingredient ci2, keeps ci1 (renamed) and adds ci3
+const ci3 = randomUUID();
+const updatedName = `fn-updated-${stamp}`;
+const updated = await callFn(
+  'update_recipe',
+  {
+    p_recipe_id: createdId,
+    p_recipe: payload(updatedName),
+    p_ingredients: [ingPayload(ci1, 'a2'), ingPayload(ci3, 'c')],
+    p_equipment_ids: [],
+  },
+  A.token,
+);
+const afterUpdate = await ingredientIds(createdId);
+check(
+  'Owner can update_recipe',
+  updated.status === 200 && (await getRecipe(createdId))?.name === updatedName,
+  JSON.stringify(updated),
+);
+check(
+  'update_recipe deletes removed ingredients, keeps and adds the rest',
+  afterUpdate.length === 2 &&
+    afterUpdate.includes(ci1) &&
+    afterUpdate.includes(ci3) &&
+    !afterUpdate.includes(ci2),
+  JSON.stringify(afterUpdate),
+);
+check(
+  'update_recipe replaces the equipment links',
+  (await equipmentIds(createdId)).length === 0,
+);
+
+const otherUpdate = await callFn(
+  'update_recipe',
+  {
+    p_recipe_id: createdId,
+    p_recipe: payload(`fn-hijack-${stamp}`),
+    p_ingredients: [],
+    p_equipment_ids: [],
+  },
+  B.token,
+);
+check(
+  'B cannot update_recipe on A recipe (nothing changes)',
+  otherUpdate.status >= 400 &&
+    (await getRecipe(createdId))?.name === updatedName &&
+    (await ingredientIds(createdId)).length === 2,
+  JSON.stringify(otherUpdate),
+);
+
+const failedUpdate = await callFn(
+  'update_recipe',
+  {
+    p_recipe_id: createdId,
+    p_recipe: payload(`fn-halfway-${stamp}`),
+    p_ingredients: [ingPayload(ci1, 'changed')],
+    p_equipment_ids: [BAD_EQUIPMENT_ID],
+  },
+  A.token,
+);
+check(
+  'update_recipe rolls everything back when equipment fails',
+  failedUpdate.status >= 400 &&
+    (await getRecipe(createdId))?.name === updatedName &&
+    (await ingredientIds(createdId)).length === 2,
+  JSON.stringify(failedUpdate),
+);
+
+// A second live recipe owned by A, with an ingredient the update must not take
+const otherIng = randomUUID();
+const otherRecipe = await callFn(
+  'create_recipe',
+  {
+    p_recipe: payload(`fn-other-${stamp}`),
+    p_ingredients: [ingPayload(otherIng, 'keep me')],
+    p_equipment_ids: [],
+  },
+  A.token,
+);
+const otherId = otherRecipe.json;
+const stealUpdate = await callFn(
+  'update_recipe',
+  {
+    p_recipe_id: createdId,
+    p_recipe: payload(`fn-steal-${stamp}`),
+    p_ingredients: [ingPayload(otherIng, 'stolen')],
+    p_equipment_ids: [],
+  },
+  A.token,
+);
+const otherIngRow = (
+  await api(
+    `/rest/v1/recipe_ingredient?id=eq.${otherIng}&select=recipe_id,name`,
+  )
+).json?.[0];
+check(
+  'update_recipe refuses an ingredient id from another recipe',
+  typeof otherId === 'string' &&
+    stealUpdate.status >= 400 &&
+    (await getRecipe(createdId))?.name === updatedName &&
+    otherIngRow?.recipe_id === otherId &&
+    otherIngRow?.name === 'keep me',
+  JSON.stringify({ stealUpdate, otherIngRow }),
+);
+
+const adminName = `fn-admin-${stamp}`;
+const adminUpdate = await callFn(
+  'update_recipe',
+  {
+    p_recipe_id: createdId,
+    p_recipe: payload(adminName),
+    p_ingredients: [ingPayload(ci1, 'a2'), ingPayload(ci3, 'c')],
+    p_equipment_ids: [],
+  },
+  ADM.token,
+);
+check(
+  'Admin can update_recipe on A recipe',
+  adminUpdate.status === 200 &&
+    (await getRecipe(createdId))?.name === adminName,
+  JSON.stringify(adminUpdate),
+);
+check(
+  'Signed-out visitor cannot call update_recipe',
+  !allowed(
+    await callFn('update_recipe', {
+      p_recipe_id: createdId,
+      p_recipe: payload(`fn-anon-${stamp}`),
+      p_ingredients: [],
+      p_equipment_ids: [],
+    }),
+  ),
+);
+
 // --- recipe-images storage bucket (the bucket is created by hand in real
 // projects, so make sure it exists on the test project)
 await api('/storage/v1/bucket', {
@@ -656,6 +888,11 @@ await api('/storage/v1/object/recipe-images', {
   method: 'DELETE',
   key: service,
   body: { prefixes: [img1, img2] },
+});
+// recipe.user_id is ON DELETE SET NULL, so remove test recipes explicitly
+await api(`/rest/v1/recipe?name=like.fn-*-${stamp}`, {
+  method: 'DELETE',
+  key: service,
 });
 for (const u of [A, B, ADM])
   await api(`/auth/v1/admin/users/${u.id}`, { method: 'DELETE', key: service });
