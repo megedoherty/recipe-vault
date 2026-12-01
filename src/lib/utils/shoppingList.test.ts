@@ -118,6 +118,15 @@ describe('getGramsFromButterLine', () => {
     expect(getGramsFromButterLine('¾ cup (12 tablespoon; 170 g)')).toBe(170);
   });
 
+  test('prefers an embedded gram value spelled out as "grams"', () => {
+    expect(
+      getGramsFromButterLine('3 tablespoons (43 grams) unsalted butter'),
+    ).toBe(43);
+    expect(getGramsFromButterLine('8 tablespoons (113 grams; 1 stick)')).toBe(
+      113,
+    );
+  });
+
   test('falls back to tablespoon-derived grams when no gram value is embedded', () => {
     // 1 stick = 8 tablespoons x 14.125 g/tbsp = 113 g
     expect(getGramsFromButterLine('1 stick')).toBeCloseTo(113);

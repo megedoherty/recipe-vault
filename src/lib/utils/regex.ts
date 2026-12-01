@@ -110,7 +110,7 @@ export const amountWithMetricRegex = new RegExp(
 // right after an opening paren — e.g. "(16 Tbsp; 226 g)", "1 stick, 113 g".
 // Looser than ouncesOrGramsInParenthesesRegex, which requires the number to
 // be the first thing after "(", "[", or "/".
-export const gramsAnywhereRegex = /(\d+(?:\.\d+)?) ?(?:gram|g)(?!\w)s?\b/i;
+export const gramsAnywhereRegex = /(\d+(?:\.\d+)?) ?(?:grams?|g)(?!\w)/i;
 export const GRAMS_ANYWHERE_AMOUNT = 1;
 
 // example: 1 egg, 1 large egg, 2 egg yolks
