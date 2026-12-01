@@ -1,11 +1,12 @@
 'use client';
 
 import { List } from 'lucide-react';
-import { useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 
 import Button from '@/components/atoms/Button/Button';
 import Dialog, { DialogRef } from '@/components/molecules/Dialog/Dialog';
 import { addToShoppingList } from '@/lib/actions/shoppingList';
+import { scaleQuantity } from '@/lib/utils/scale';
 import {
   applySwaps,
   CombinedIngredients,
@@ -15,9 +16,12 @@ import {
 } from '@/lib/utils/shoppingListSwaps';
 import { IngredientForRecipeEdit, RecipeIngredientDisplay } from '@/types';
 
+import { useServings } from '../ServingsContext/ServingsContext';
 import styles from './AddToShoppingListButton.module.css';
 import IngredientSwapPicker from './components/IngredientSwapPicker/IngredientSwapPicker';
 import ShoppingListIngredients from './components/ShoppingListIngredients/ShoppingListIngredients';
+
+const SCALE_PRESETS = [0.5, 1, 2, 3];
 
 interface AddToShoppingListButtonProps {
   ingredients: RecipeIngredientDisplay[];
@@ -34,11 +38,16 @@ export default function AddToShoppingListButton({
   ingredientOptions = [],
 }: AddToShoppingListButtonProps) {
   const dialogRef = useRef<DialogRef>(null);
+  const scaleLabelId = useId();
   const [isPending, startTransition] = useTransition();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(ingredients.map((ingredient) => ingredient.id)),
   );
   const [error, setError] = useState<string | null>(null);
+  // Starts at the recipe's current scale until the user picks one here
+  const { factor: pageFactor } = useServings();
+  const [scaleOverride, setScaleOverride] = useState<number | null>(null);
+  const scale = scaleOverride ?? pageFactor;
   // Swapped ingredient per recipe ingredient line id
   const [swaps, setSwaps] = useState<IngredientSwaps>({});
   // The combined row being swapped; when set, the dialog shows the swap picker
@@ -46,14 +55,19 @@ export default function AddToShoppingListButton({
     null,
   );
 
+  const scaledIngredients = ingredients.map((ingredient) => ({
+    ...ingredient,
+    quantity: scaleQuantity(ingredient.quantity, scale),
+  }));
+
   const originalsById = new Map(
-    ingredients.map((ingredient) => [ingredient.id, ingredient]),
+    scaledIngredients.map((ingredient) => [ingredient.id, ingredient]),
   );
 
   // Apply swaps before combining so a swapped line merges with any line that
   // already uses the replacement ingredient.
   const selectedIngredients = applySwaps(
-    ingredients.filter((ingredient) => selectedIds.has(ingredient.id)),
+    scaledIngredients.filter((ingredient) => selectedIds.has(ingredient.id)),
     swaps,
   );
   const combinedIngredients = combineIngredients(selectedIngredients);
@@ -109,7 +123,10 @@ export default function AddToShoppingListButton({
       <Button
         aria-label="Shopping list"
         iconOnly
-        onClick={() => dialogRef.current?.showModal()}
+        onClick={() => {
+          setScaleOverride(null);
+          dialogRef.current?.showModal();
+        }}
       >
         <List />
       </Button>
@@ -154,15 +171,37 @@ export default function AddToShoppingListButton({
             onChoose={chooseSwap}
           />
         ) : (
-          <ShoppingListIngredients
-            combinedIngredients={combinedIngredients}
-            originalsById={originalsById}
-            swaps={swaps}
-            selectedIds={selectedIds}
-            error={error}
-            onToggle={toggleIngredient}
-            onSwap={setSwapTarget}
-          />
+          <>
+            <div
+              role="group"
+              aria-labelledby={scaleLabelId}
+              className={styles.scaleButtons}
+            >
+              <span id={scaleLabelId} className={styles.scaleLabel}>
+                Scale:
+              </span>
+              {SCALE_PRESETS.map((multiplier) => (
+                <Button
+                  key={multiplier}
+                  size="small"
+                  variant={scale === multiplier ? 'primary' : 'secondary'}
+                  aria-pressed={scale === multiplier}
+                  onClick={() => setScaleOverride(multiplier)}
+                >
+                  {multiplier === 0.5 ? '½' : multiplier}x
+                </Button>
+              ))}
+            </div>
+            <ShoppingListIngredients
+              combinedIngredients={combinedIngredients}
+              originalsById={originalsById}
+              swaps={swaps}
+              selectedIds={selectedIds}
+              error={error}
+              onToggle={toggleIngredient}
+              onSwap={setSwapTarget}
+            />
+          </>
         )}
       </Dialog>
     </>

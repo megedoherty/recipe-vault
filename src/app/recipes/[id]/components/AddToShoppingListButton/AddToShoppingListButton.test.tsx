@@ -300,4 +300,32 @@ describe('AddToShoppingListButton', () => {
       );
     });
   });
+
+  it('should scale quantities and add the scaled amounts to the list', async () => {
+    const mockAddToShoppingList = addToShoppingList as jest.MockedFunction<
+      typeof addToShoppingList
+    >;
+    mockAddToShoppingList.mockResolvedValue({ success: true });
+
+    await openDialog();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '2x' }));
+    });
+
+    expect(screen.getByRole('checkbox', { name: '2 cups milk' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '4 eggs' })).toBeChecked();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add to List' }));
+    });
+
+    expect(mockAddToShoppingList).toHaveBeenCalledWith(
+      [
+        { ...ingredients[0], quantity: '2 cups' },
+        { ...ingredients[1], quantity: '4' },
+      ],
+      defaultProps.recipeId,
+      defaultProps.recipeName,
+    );
+  });
 });

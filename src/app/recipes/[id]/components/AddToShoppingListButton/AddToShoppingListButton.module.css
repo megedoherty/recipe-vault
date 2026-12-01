@@ -1,3 +1,14 @@
 .dialog {
   width: min(56rem, 92vw);
 }
+
+.scaleButtons {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5rem;
+}
+
+.scaleLabel {
+  align-self: center;
+  font-weight: 600;
+}
