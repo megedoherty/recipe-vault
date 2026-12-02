@@ -55,7 +55,11 @@ describe('getShoppingListItems', () => {
     ]);
     const builder = supabase.builders.shopping_list_item[0];
     expect(builder.eq).toHaveBeenCalledWith('user_id', 'u1');
-    expect(builder.order).toHaveBeenCalledWith('created_at', {
+    expect(builder.order).toHaveBeenNthCalledWith(1, 'created_at', {
+      ascending: true,
+    });
+    // Tiebreaker so items sharing a created_at keep a stable order
+    expect(builder.order).toHaveBeenNthCalledWith(2, 'id', {
       ascending: true,
     });
   });

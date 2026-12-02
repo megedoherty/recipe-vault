@@ -21,7 +21,9 @@ export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
       'id, recipe_id, recipe_name, name, quantity, normalized_ingredient_id, purchased, ingredient(name, category)',
     )
     .eq('user_id', userId)
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: true })
+    // Items added together share a created_at; break ties so order is stable
+    .order('id', { ascending: true });
 
   if (error || !data) {
     console.error(error);
