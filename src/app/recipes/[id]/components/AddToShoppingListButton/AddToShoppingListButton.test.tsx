@@ -59,17 +59,21 @@ describe('AddToShoppingListButton', () => {
     expect(screen.getByRole('checkbox', { name: '2 eggs' })).toBeChecked();
   });
 
-  it('should remove an ingredient from the combined preview when unchecked', async () => {
+  it('should keep an unchecked ingredient visible so it can be re-checked', async () => {
     await openDialog();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('checkbox', { name: '2 eggs' }));
     });
 
-    expect(
-      screen.queryByRole('checkbox', { name: '2 eggs' }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '2 eggs' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: '1 cup milk' })).toBeChecked();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: '2 eggs' }));
+    });
+
+    expect(screen.getByRole('checkbox', { name: '2 eggs' })).toBeChecked();
   });
 
   it('should call addToShoppingList with only the selected ingredients on confirm', async () => {

@@ -66,11 +66,27 @@ export default function AddToShoppingListButton({
 
   // Apply swaps before combining so a swapped line merges with any line that
   // already uses the replacement ingredient.
-  const selectedIngredients = applySwaps(
-    scaledIngredients.filter((ingredient) => selectedIds.has(ingredient.id)),
-    swaps,
+  const swappedIngredients = applySwaps(scaledIngredients, swaps);
+  const selectedIngredients = swappedIngredients.filter((ingredient) =>
+    selectedIds.has(ingredient.id),
   );
-  const combinedIngredients = combineIngredients(selectedIngredients);
+
+  // Rows come from every line so unchecked lines stay visible (and can be
+  // re-checked); each row's quantity only counts the lines still checked.
+  const selectedRowsById = new Map(
+    combineIngredients(selectedIngredients).map((row) => [
+      row.ingredientId,
+      row,
+    ]),
+  );
+  const combinedIngredients = combineIngredients(swappedIngredients).map(
+    (row) => {
+      const selectedRow = selectedRowsById.get(row.ingredientId);
+      return selectedRow
+        ? { ...row, quantity: selectedRow.quantity, unit: selectedRow.unit }
+        : row;
+    },
+  );
 
   const toggleIngredient = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
