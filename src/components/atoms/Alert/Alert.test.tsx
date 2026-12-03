@@ -22,6 +22,13 @@ describe('Alert', () => {
     );
   });
 
+  it('should render a warning as a polite status instead of an alert', () => {
+    render(<Alert variant="warning">Heads up</Alert>);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Heads up');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('should accept an extra class name', () => {
     render(<Alert className="extra">Oops</Alert>);
 

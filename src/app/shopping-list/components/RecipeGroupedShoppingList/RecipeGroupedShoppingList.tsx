@@ -58,7 +58,7 @@ export default function RecipeGroupedShoppingList({
           className={styles.recipeContainer}
         >
           <div className={styles.groupHeader}>
-            <h2>
+            <h2 className={styles.groupTitle}>
               {group.recipeId ? (
                 <Link
                   href={`/recipes/${group.recipeId}`}
@@ -68,6 +68,14 @@ export default function RecipeGroupedShoppingList({
                 </Link>
               ) : (
                 group.recipeName
+              )}
+              {group.addCount > 1 && (
+                <span className={styles.addedBadge}>
+                  Added {group.addCount}×
+                  <span className={styles.visuallyHidden}>
+                    {` (this recipe was added to your list ${group.addCount} times)`}
+                  </span>
+                </span>
               )}
             </h2>
             {!readOnly && (

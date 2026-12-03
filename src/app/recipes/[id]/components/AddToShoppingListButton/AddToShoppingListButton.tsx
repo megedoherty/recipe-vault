@@ -3,6 +3,7 @@
 import { List } from 'lucide-react';
 import { useId, useRef, useState, useTransition } from 'react';
 
+import Alert from '@/components/atoms/Alert/Alert';
 import Button from '@/components/atoms/Button/Button';
 import Dialog, { DialogRef } from '@/components/molecules/Dialog/Dialog';
 import { addToShoppingList } from '@/lib/actions/shoppingList';
@@ -29,6 +30,8 @@ interface AddToShoppingListButtonProps {
   recipeName: string;
   // Ingredients a line can be swapped for (e.g. all-purpose flour -> GF flour)
   ingredientOptions?: IngredientForRecipeEdit[];
+  // Whether the recipe already has items on the user's shopping list
+  isOnShoppingList?: boolean;
 }
 
 export default function AddToShoppingListButton({
@@ -36,6 +39,7 @@ export default function AddToShoppingListButton({
   recipeId,
   recipeName,
   ingredientOptions = [],
+  isOnShoppingList = false,
 }: AddToShoppingListButtonProps) {
   const dialogRef = useRef<DialogRef>(null);
   const scaleLabelId = useId();
@@ -44,6 +48,16 @@ export default function AddToShoppingListButton({
     () => new Set(ingredients.map((ingredient) => ingredient.id)),
   );
   const [error, setError] = useState<string | null>(null);
+  // Flips on after a successful add so a second add in the same visit warns too
+  const [addedThisVisit, setAddedThisVisit] = useState(false);
+  // The server value is fresher once it changes (e.g. the list was cleared)
+  const [prevIsOnShoppingList, setPrevIsOnShoppingList] =
+    useState(isOnShoppingList);
+  if (prevIsOnShoppingList !== isOnShoppingList) {
+    setPrevIsOnShoppingList(isOnShoppingList);
+    setAddedThisVisit(false);
+  }
+  const alreadyOnList = isOnShoppingList || addedThisVisit;
   // Starts at the recipe's current scale until the user picks one here
   const { factor: pageFactor } = useServings();
   const [scaleOverride, setScaleOverride] = useState<number | null>(null);
@@ -127,6 +141,7 @@ export default function AddToShoppingListButton({
       );
 
       if (result.success) {
+        setAddedThisVisit(true);
         dialogRef.current?.close();
       } else {
         setError(result.error ?? 'Failed to add to shopping list');
@@ -165,7 +180,7 @@ export default function AddToShoppingListButton({
                 onClick={handleConfirm}
                 disabled={isPending || selectedIds.size === 0}
               >
-                Add to List
+                {alreadyOnList ? 'Add Again' : 'Add to List'}
               </Button>
               <Button
                 variant="secondary"
@@ -188,6 +203,12 @@ export default function AddToShoppingListButton({
           />
         ) : (
           <>
+            {alreadyOnList && (
+              <Alert variant="warning">
+                This recipe is already on your shopping list. Need more? Use
+                Scale below instead of adding it again.
+              </Alert>
+            )}
             <div
               role="group"
               aria-labelledby={scaleLabelId}

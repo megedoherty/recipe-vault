@@ -571,10 +571,23 @@ export function groupByRecipe(
       const isNamedRecipe =
         !key.startsWith(CUSTOM_GROUP_PREFIX) && key !== 'manual';
 
+      // A single add inserts all its rows in one statement, so they share a
+      // created_at. Distinct timestamps therefore mean separate adds. Rows
+      // without one (older data, shared lists) are ignored, and only named
+      // recipes track adds: custom and manual groups grow by separate inserts.
+      const addCount = isNamedRecipe
+        ? Math.max(
+            1,
+            new Set(groupItems.map((item) => item.createdAt).filter(Boolean))
+              .size,
+          )
+        : 1;
+
       return {
         recipeId: isNamedRecipe ? key : null,
         recipeName: groupItems[0].recipeName ?? 'Manually Added',
         items: groupItems,
+        addCount,
       };
     })
     .filter((group): group is ShoppingListByRecipe => group !== null);

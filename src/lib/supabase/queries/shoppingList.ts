@@ -18,7 +18,7 @@ export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
   const { data, error } = await supabase
     .from('shopping_list_item')
     .select(
-      'id, recipe_id, recipe_name, name, quantity, normalized_ingredient_id, purchased, ingredient(name, category)',
+      'id, recipe_id, recipe_name, name, quantity, normalized_ingredient_id, purchased, created_at, ingredient(name, category)',
     )
     .eq('user_id', userId)
     .order('created_at', { ascending: true })
@@ -31,6 +31,36 @@ export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
   }
 
   return transformShoppingListItems(data);
+}
+
+/**
+ * Whether the current user has any items from the given recipe on their
+ * shopping list.
+ */
+export async function isRecipeOnShoppingList(
+  recipeId: string,
+): Promise<boolean> {
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub;
+
+  if (!userId) {
+    return false;
+  }
+
+  const { data, error } = await supabase
+    .from('shopping_list_item')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('recipe_id', recipeId)
+    .limit(1);
+
+  if (error || !data) {
+    console.error(error);
+    return false;
+  }
+
+  return data.length > 0;
 }
 
 /**

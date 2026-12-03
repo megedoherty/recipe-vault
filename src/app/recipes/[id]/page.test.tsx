@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import ToastProvider from '@/components/molecules/Toast/ToastProvider';
 import { getIngredientsForRecipeEdit } from '@/lib/supabase/queries/ingredients';
@@ -6,6 +6,7 @@ import {
   getRecipeForDisplay,
   getRecipeIngredientsForDisplay,
 } from '@/lib/supabase/queries/recipes';
+import { isRecipeOnShoppingList } from '@/lib/supabase/queries/shoppingList';
 import { canModifyRecipe, getUser } from '@/lib/supabase/queries/user';
 import { RecipeDisplay } from '@/types';
 
@@ -13,6 +14,7 @@ import RecipePage, { generateMetadata } from './page';
 
 jest.mock('@/lib/supabase/queries/ingredients');
 jest.mock('@/lib/supabase/queries/recipes');
+jest.mock('@/lib/supabase/queries/shoppingList');
 jest.mock('@/lib/supabase/queries/user');
 
 // Server actions are the boundary to the database
@@ -86,6 +88,7 @@ describe('RecipePage', () => {
     (getIngredientsForRecipeEdit as jest.Mock).mockResolvedValue([
       { id: '1', name: 'Flour', category: 'Baking' },
     ]);
+    (isRecipeOnShoppingList as jest.Mock).mockResolvedValue(false);
   });
 
   it('shows a message when the recipe does not exist', async () => {
@@ -192,6 +195,17 @@ describe('RecipePage', () => {
       ).toBeDisabled();
     });
 
+    it('warns in the shopping list dialog when the recipe is already on the list', async () => {
+      (isRecipeOnShoppingList as jest.Mock).mockResolvedValue(true);
+
+      await renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Shopping list' }));
+
+      expect(
+        screen.getByText(/already on your shopping list/),
+      ).toBeInTheDocument();
+    });
+
     it('is read-only for signed-out visitors, without fetching ingredient options', async () => {
       (getUser as jest.Mock).mockResolvedValue(null);
       (canModifyRecipe as jest.Mock).mockReturnValue(false);
@@ -199,6 +213,7 @@ describe('RecipePage', () => {
       await renderPage();
 
       expect(getIngredientsForRecipeEdit).not.toHaveBeenCalled();
+      expect(isRecipeOnShoppingList).not.toHaveBeenCalled();
       expect(
         screen.queryByRole('button', { name: 'Shopping list' }),
       ).not.toBeInTheDocument();

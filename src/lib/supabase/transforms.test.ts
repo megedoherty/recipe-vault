@@ -439,8 +439,16 @@ describe('transformShoppingListItems', () => {
         normalizedIngredientName: 'All-purpose flour',
         category: 'Flours & Starches',
         purchased: false,
+        createdAt: null,
       },
     ]);
+  });
+
+  it('keeps created_at as createdAt when present', () => {
+    const [result] = transformShoppingListItems([
+      makeShoppingListItemDb({ created_at: '2026-12-01T10:00:00Z' }),
+    ]);
+    expect(result.createdAt).toBe('2026-12-01T10:00:00Z');
   });
 
   it('defaults category to Other and name to null without an ingredient', () => {

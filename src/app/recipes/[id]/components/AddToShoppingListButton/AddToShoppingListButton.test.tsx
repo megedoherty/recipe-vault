@@ -98,6 +98,43 @@ describe('AddToShoppingListButton', () => {
     );
   });
 
+  it('should warn and offer "Add Again" when the recipe is already on the list', async () => {
+    render(<AddToShoppingListButton {...defaultProps} isOnShoppingList />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Shopping list' }));
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'already on your shopping list',
+    );
+    expect(screen.getByRole('button', { name: 'Add Again' })).toBeEnabled();
+  });
+
+  it('should not warn when the recipe is not on the list', async () => {
+    await openDialog();
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add to List' }),
+    ).toBeInTheDocument();
+  });
+
+  it('should warn on a second add in the same visit', async () => {
+    (addToShoppingList as jest.Mock).mockResolvedValue({ success: true });
+    await openDialog();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add to List' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Shopping list' }));
+    });
+
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add Again' }),
+    ).toBeInTheDocument();
+  });
+
   it('should close the dialog when addToShoppingList succeeds', async () => {
     const mockAddToShoppingList = addToShoppingList as jest.MockedFunction<
       typeof addToShoppingList

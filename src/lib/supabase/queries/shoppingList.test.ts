@@ -5,6 +5,7 @@ import {
   getMyShoppingListShareToken,
   getSharedShoppingListItems,
   getShoppingListItems,
+  isRecipeOnShoppingList,
 } from './shoppingList';
 
 jest.mock('../server', () => ({ createClient: jest.fn() }));
@@ -144,5 +145,43 @@ describe('getSharedShoppingListItems', () => {
     setup({ rpc: { get_shared_shopping_list: { error } } });
     await expect(getSharedShoppingListItems('tok')).resolves.toBeNull();
     expect(console.error).toHaveBeenCalledWith(error);
+  });
+});
+
+describe('isRecipeOnShoppingList', () => {
+  it('returns false without querying when signed out', async () => {
+    const supabase = setup({});
+    await expect(isRecipeOnShoppingList('r1')).resolves.toBe(false);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('returns true when the user has rows for the recipe', async () => {
+    const supabase = setup({
+      user: { id: 'u1' },
+      tables: { shopping_list_item: [{ data: [{ id: 's1' }] }] },
+    });
+
+    await expect(isRecipeOnShoppingList('r1')).resolves.toBe(true);
+    const builder = supabase.builders.shopping_list_item[0];
+    expect(builder.eq).toHaveBeenCalledWith('user_id', 'u1');
+    expect(builder.eq).toHaveBeenCalledWith('recipe_id', 'r1');
+    expect(builder.limit).toHaveBeenCalledWith(1);
+  });
+
+  it('returns false when there are no rows', async () => {
+    setup({
+      user: { id: 'u1' },
+      tables: { shopping_list_item: [{ data: [] }] },
+    });
+    await expect(isRecipeOnShoppingList('r1')).resolves.toBe(false);
+  });
+
+  it('returns false and logs when the query errors', async () => {
+    setup({
+      user: { id: 'u1' },
+      tables: { shopping_list_item: [{ error: { message: 'boom' } }] },
+    });
+    await expect(isRecipeOnShoppingList('r1')).resolves.toBe(false);
+    expect(console.error).toHaveBeenCalled();
   });
 });

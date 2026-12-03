@@ -243,6 +243,7 @@ function makeItem(overrides: Partial<ShoppingListItem>): ShoppingListItem {
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    createdAt: null,
     ...overrides,
   };
 }
@@ -675,6 +676,59 @@ describe('groupCombined', () => {
 });
 
 describe('groupByRecipe', () => {
+  test('counts separate adds of a recipe by distinct createdAt', () => {
+    // Rows from one add share a timestamp (single insert statement)
+    const items = [
+      makeItem({ id: 'a', createdAt: '2026-12-01T10:00:00Z' }),
+      makeItem({ id: 'b', createdAt: '2026-12-01T10:00:00Z' }),
+      makeItem({ id: 'c', createdAt: '2026-12-02T09:00:00Z' }),
+      makeItem({ id: 'd', createdAt: '2026-12-02T09:00:00Z' }),
+    ];
+
+    expect(groupByRecipe(items)[0].addCount).toBe(2);
+  });
+
+  test('counts a single add, or rows without createdAt, as one add', () => {
+    const sameAdd = [
+      makeItem({ id: 'a', createdAt: '2026-12-01T10:00:00Z' }),
+      makeItem({ id: 'b', createdAt: '2026-12-01T10:00:00Z' }),
+    ];
+    const unknown = [makeItem({ id: 'a' }), makeItem({ id: 'b' })];
+
+    expect(groupByRecipe(sameAdd)[0].addCount).toBe(1);
+    expect(groupByRecipe(unknown)[0].addCount).toBe(1);
+  });
+
+  test('ignores rows without createdAt when counting adds', () => {
+    const items = [
+      makeItem({ id: 'a', createdAt: '2026-12-01T10:00:00Z' }),
+      makeItem({ id: 'b' }),
+    ];
+
+    expect(groupByRecipe(items)[0].addCount).toBe(1);
+  });
+
+  test('does not count separate adds for manual or custom groups', () => {
+    const manual = [
+      makeItem({
+        id: 'a',
+        recipeId: null,
+        recipeName: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }),
+      makeItem({
+        id: 'b',
+        recipeId: null,
+        recipeName: null,
+        createdAt: '2026-12-02T10:00:00Z',
+      }),
+    ];
+    const custom = manual.map((item) => ({ ...item, recipeName: 'Party' }));
+
+    expect(groupByRecipe(manual)[0].addCount).toBe(1);
+    expect(groupByRecipe(custom)[0].addCount).toBe(1);
+  });
+
   test('groups items under their recipe name', () => {
     const items = [
       makeItem({ id: 'a', recipeId: 'r1', recipeName: 'Recipe A' }),

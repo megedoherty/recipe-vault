@@ -274,6 +274,7 @@ export function transformShoppingListItems(
     normalizedIngredientName: item.ingredient?.name ?? null,
     category: item.ingredient?.category ?? 'Other',
     purchased: item.purchased,
+    createdAt: item.created_at ?? null,
   }));
 }
 

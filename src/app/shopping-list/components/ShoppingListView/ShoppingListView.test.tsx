@@ -28,6 +28,7 @@ const items: ShoppingListItem[] = [
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    createdAt: null,
   },
   {
     id: 'b',
@@ -39,6 +40,7 @@ const items: ShoppingListItem[] = [
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    createdAt: null,
   },
 ];
 

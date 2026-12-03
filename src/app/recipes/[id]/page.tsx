@@ -5,6 +5,7 @@ import {
   getRecipeForDisplay,
   getRecipeIngredientsForDisplay,
 } from '@/lib/supabase/queries/recipes';
+import { isRecipeOnShoppingList } from '@/lib/supabase/queries/shoppingList';
 import { canModifyRecipe, getUser } from '@/lib/supabase/queries/user';
 
 import CookingModeToggle from './components/CookingModeToggle/CookingModeToggle';
@@ -25,13 +26,22 @@ export default async function RecipePage({
   const ingredientOptionsPromise = userPromise.then((user) =>
     user ? getIngredientsForRecipeEdit() : [],
   );
-  const [recipe, ingredientSections, user, ingredientOptions] =
-    await Promise.all([
-      getRecipeForDisplay(id),
-      getRecipeIngredientsForDisplay(id),
-      userPromise,
-      ingredientOptionsPromise,
-    ]);
+  const isOnShoppingListPromise = userPromise.then((user) =>
+    user ? isRecipeOnShoppingList(id) : false,
+  );
+  const [
+    recipe,
+    ingredientSections,
+    user,
+    ingredientOptions,
+    isOnShoppingList,
+  ] = await Promise.all([
+    getRecipeForDisplay(id),
+    getRecipeIngredientsForDisplay(id),
+    userPromise,
+    ingredientOptionsPromise,
+    isOnShoppingListPromise,
+  ]);
 
   const ingredients = ingredientSections.flatMap(
     (section) => section.ingredients,
@@ -79,6 +89,7 @@ export default async function RecipePage({
           bookmarked={recipe.bookmarked}
           ingredients={ingredients}
           ingredientOptions={ingredientOptions}
+          isOnShoppingList={isOnShoppingList}
         />
         <RecipeImageAndInfo
           category={recipe.category}

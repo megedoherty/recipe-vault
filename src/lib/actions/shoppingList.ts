@@ -66,6 +66,8 @@ export async function addToShoppingList(
   }
 
   revalidatePath('/shopping-list');
+  // Recipe pages show whether the recipe is already on the list
+  revalidatePath('/recipes/[id]', 'page');
 
   return { success: true };
 }
@@ -192,6 +194,8 @@ export async function removeFromShoppingList(
   }
 
   revalidatePath('/shopping-list');
+  // Recipe pages show whether the recipe is already on the list
+  revalidatePath('/recipes/[id]', 'page');
 
   return { success: true };
 }
@@ -219,6 +223,8 @@ export async function clearShoppingList(): Promise<ActionsResponse> {
   }
 
   revalidatePath('/shopping-list');
+  // Recipe pages show whether the recipe is already on the list
+  revalidatePath('/recipes/[id]', 'page');
 
   return { success: true };
 }

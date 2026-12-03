@@ -12,6 +12,7 @@ jest.mock('@/lib/actions/shoppingList', () => ({
 const groups: ShoppingListByRecipe[] = [
   {
     recipeId: 'r1',
+    addCount: 1,
     recipeName: 'Recipe A',
     items: [
       {
@@ -24,11 +25,13 @@ const groups: ShoppingListByRecipe[] = [
         normalizedIngredientName: null,
         category: 'Dairy',
         purchased: false,
+        createdAt: null,
       },
     ],
   },
   {
     recipeId: null,
+    addCount: 1,
     recipeName: 'Manually Added',
     items: [
       {
@@ -41,6 +44,7 @@ const groups: ShoppingListByRecipe[] = [
         normalizedIngredientName: null,
         category: 'Other',
         purchased: false,
+        createdAt: null,
       },
     ],
   },
@@ -71,6 +75,18 @@ describe('RecipeGroupedShoppingList', () => {
     expect(
       screen.getByText('Your shopping list is empty.'),
     ).toBeInTheDocument();
+  });
+
+  it('should show an "Added 2×" badge only for recipes added more than once', () => {
+    render(
+      <RecipeGroupedShoppingList
+        groups={[{ ...groups[0], addCount: 2 }, groups[1]]}
+        combinedItems={combinedItems}
+        onOptimisticUpdate={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(/Added 2×/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Added \d+×/)).toHaveLength(1);
   });
 
   it('should render one section per recipe including "Manually Added"', () => {
@@ -157,6 +173,7 @@ describe('RecipeGroupedShoppingList', () => {
   it('links recipe group headings to the recipe, but not custom or manual groups', () => {
     const customGroup: ShoppingListByRecipe = {
       recipeId: null,
+      addCount: 1,
       recipeName: 'Party',
       items: [
         {
@@ -169,6 +186,7 @@ describe('RecipeGroupedShoppingList', () => {
           normalizedIngredientName: null,
           category: 'Other',
           purchased: false,
+          createdAt: null,
         },
       ],
     };

@@ -115,6 +115,7 @@ describe('shopping list actions', () => {
         },
       ]);
       expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+      expect(revalidatePath).toHaveBeenCalledWith('/recipes/[id]', 'page');
     });
 
     it('returns the database error message when the insert fails', async () => {
@@ -277,6 +278,7 @@ describe('shopping list actions', () => {
       expect(builder.eq).toHaveBeenCalledWith('user_id', 'user-1');
       expect(builder.in).toHaveBeenCalledWith('id', ['a', 'b']);
       expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+      expect(revalidatePath).toHaveBeenCalledWith('/recipes/[id]', 'page');
     });
 
     it('returns the database error message when the delete fails', async () => {
@@ -310,6 +312,7 @@ describe('shopping list actions', () => {
       expect(builder.eq).toHaveBeenCalledWith('user_id', 'user-1');
       expect(builder.in).not.toHaveBeenCalled();
       expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+      expect(revalidatePath).toHaveBeenCalledWith('/recipes/[id]', 'page');
     });
 
     it('returns the database error message when the delete fails', async () => {

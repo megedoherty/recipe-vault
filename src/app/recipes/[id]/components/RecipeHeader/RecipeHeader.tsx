@@ -27,6 +27,8 @@ interface RecipeHeaderProps {
   ingredients: RecipeIngredientDisplay[];
   // Ingredients a shopping list line can be swapped for
   ingredientOptions?: IngredientForRecipeEdit[];
+  // Whether the recipe already has items on the user's shopping list
+  isOnShoppingList?: boolean;
 }
 
 export default function RecipeHeader({
@@ -39,6 +41,7 @@ export default function RecipeHeader({
   bookmarked,
   ingredients,
   ingredientOptions,
+  isOnShoppingList,
 }: RecipeHeaderProps) {
   return (
     <div className={styles.container}>
@@ -75,6 +78,7 @@ export default function RecipeHeader({
               recipeId={recipeId}
               recipeName={name}
               ingredientOptions={ingredientOptions}
+              isOnShoppingList={isOnShoppingList}
             />
             {canEdit && <DeleteButton recipeId={recipeId} />}
           </div>

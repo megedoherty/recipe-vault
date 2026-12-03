@@ -24,6 +24,12 @@
   gap: 0.5rem;
 }
 
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .itemList {
   display: flex;
   flex-direction: column;
@@ -44,4 +50,21 @@
   text-decoration: underline;
   text-underline-offset: 0.2em;
   text-decoration-thickness: 2px;
+}
+
+.addedBadge {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

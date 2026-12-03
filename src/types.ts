@@ -222,6 +222,8 @@ export interface ShoppingListItemDb {
   quantity: string | null;
   normalized_ingredient_id: number | null;
   purchased: boolean;
+  // Absent from the shared-list RPC, which doesn't return it
+  created_at?: string;
   ingredient: { name: string; category: string } | null;
 }
 
@@ -236,6 +238,8 @@ export interface ShoppingListItem {
   normalizedIngredientName: string | null;
   category: string;
   purchased: boolean;
+  // Rows from one add share this timestamp. Null on shared lists.
+  createdAt: string | null;
 }
 
 // Per-recipe grouped view of the shopping list (one group per recipe, or
@@ -244,6 +248,8 @@ export interface ShoppingListByRecipe {
   recipeId: string | null;
   recipeName: string;
   items: ShoppingListItem[];
+  // How many separate times this recipe was added (1 when unknown)
+  addCount: number;
 }
 
 // Combined view of the shopping list: one group per normalized ingredient
