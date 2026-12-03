@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { revalidatePath } from 'next/cache';
 
-import { uploadImageFromUrl } from '@/lib/actions/images';
+import { uploadImageFile, uploadImageFromUrl } from '@/lib/actions/images';
 import { findRecipeBySourceUrl } from '@/lib/supabase/queries/recipes';
 import { getUser } from '@/lib/supabase/queries/user';
 import { createClient } from '@/lib/supabase/server';
@@ -24,7 +24,10 @@ jest.mock('next/navigation', () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
 }));
-jest.mock('@/lib/actions/images', () => ({ uploadImageFromUrl: jest.fn() }));
+jest.mock('@/lib/actions/images', () => ({
+  uploadImageFromUrl: jest.fn(),
+  uploadImageFile: jest.fn(),
+}));
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }));
 jest.mock('@/lib/supabase/queries/recipes', () => ({
   findRecipeBySourceUrl: jest.fn(),
@@ -40,6 +43,9 @@ const imageUrl = (file: string) =>
 
 const mockGetUser = getUser as jest.Mock;
 const mockUpload = uploadImageFromUrl as jest.Mock;
+const mockUploadFile = uploadImageFile as jest.Mock;
+const photo = (size = 3) =>
+  new File([new Uint8Array(size)], 'pic.jpg', { type: 'image/jpeg' });
 const mockFindBySourceUrl = findRecipeBySourceUrl as jest.Mock;
 
 const USER = { id: 'user-1', app_metadata: {} };
@@ -81,7 +87,7 @@ const rpcArgs = (supabase: Supabase, fn: string) => {
 
 const redirectTo = (url: string) => `NEXT_REDIRECT:${url}`;
 
-const makeFormData = (fields: Record<string, string> = {}) => {
+const makeFormData = (fields: Record<string, string> = {}, file?: File) => {
   const data = new FormData();
   const all: Record<string, string> = {
     recipeName: 'Pancakes',
@@ -97,6 +103,7 @@ const makeFormData = (fields: Record<string, string> = {}) => {
     ...fields,
   };
   Object.entries(all).forEach(([key, value]) => data.set(key, value));
+  if (file) data.set('imageFile', file);
   return data;
 };
 
@@ -174,13 +181,14 @@ describe('recipe actions', () => {
     const run = (
       formFields: Record<string, string> = {},
       equipment: string[] = ['1', '2'],
+      file?: File,
     ) =>
       addRecipe(
         ingredientSections(),
         instructionSections(),
         equipment,
         null,
-        makeFormData(formFields),
+        makeFormData(formFields, file),
       );
 
     const rpcOk = { create_recipe: { data: 'new-id' } };
@@ -406,6 +414,62 @@ describe('recipe actions', () => {
       expect(update?.eq).toHaveBeenCalledWith('id', 'new-id');
     });
 
+    it('uploads a chosen image file after saving, ignoring the URL field', async () => {
+      const { supabase } = setup({}, USER, rpcOk);
+      const file = photo();
+      mockUploadFile.mockResolvedValue(imageUrl('file.jpg'));
+
+      await expect(
+        run({ imageUrl: 'https://example.com/pic.jpg' }, ['1'], file),
+      ).rejects.toThrow(redirectTo('/recipes/new-id'));
+
+      expect(mockUploadFile).toHaveBeenCalledWith(file, 'new-id');
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(
+        builderFor(supabase, 'recipe', 'update')?.update,
+      ).toHaveBeenCalledWith({
+        image_url: imageUrl('file.jpg'),
+      });
+    });
+
+    it('ignores a kept file when the URL is the selected image', async () => {
+      setup({}, USER, rpcOk);
+      mockUpload.mockResolvedValue(imageUrl('url.jpg'));
+
+      await expect(
+        run(
+          { imageUrl: 'https://example.com/pic.jpg', imageSource: 'url' },
+          ['1'],
+          photo(),
+        ),
+      ).rejects.toThrow(redirectTo('/recipes/new-id'));
+
+      expect(mockUploadFile).not.toHaveBeenCalled();
+      expect(mockUpload).toHaveBeenCalledWith(
+        'https://example.com/pic.jpg',
+        'new-id',
+      );
+    });
+
+    it('treats an empty file input as no file', async () => {
+      setup({}, USER, rpcOk);
+
+      await expect(run({}, ['1'], photo(0))).rejects.toThrow(
+        redirectTo('/recipes/new-id'),
+      );
+
+      expect(mockUploadFile).not.toHaveBeenCalled();
+    });
+
+    it('flags an image error when the file upload fails', async () => {
+      setup({}, USER, rpcOk);
+      mockUploadFile.mockResolvedValue(null);
+
+      await expect(run({}, ['1'], photo())).rejects.toThrow(
+        redirectTo('/recipes/new-id?imageError=1'),
+      );
+    });
+
     it('flags an image error in the redirect when the upload fails', async () => {
       const { supabase } = setup({}, USER, rpcOk);
       mockUpload.mockResolvedValue(null);
@@ -448,6 +512,7 @@ describe('recipe actions', () => {
     const run = (
       formFields: Record<string, string> = {},
       equipment: string[] = ['4'],
+      file?: File,
     ) =>
       updateRecipe(
         'r1',
@@ -455,7 +520,7 @@ describe('recipe actions', () => {
         instructionSections(),
         equipment,
         null,
-        makeFormData(formFields),
+        makeFormData(formFields, file),
       );
 
     it('returns the duplicate error with the existing id when the new URL is taken', async () => {
@@ -603,6 +668,38 @@ describe('recipe actions', () => {
         );
         expect(supabase.storage.from).toHaveBeenCalledWith('recipe-images');
         expect(remove).toHaveBeenCalledWith(['old.jpg']);
+      });
+
+      it('uploads a chosen file even when the URL is unchanged and removes the previous image', async () => {
+        const current = imageUrl('old.jpg');
+        const file = photo();
+        const { supabase, remove } = arrange({
+          current: { image_url: current },
+        });
+        mockUploadFile.mockResolvedValue(imageUrl('file.jpg'));
+
+        await expect(run({ imageUrl: current }, ['4'], file)).rejects.toThrow(
+          redirectTo('/recipes/r1'),
+        );
+
+        expect(mockUploadFile).toHaveBeenCalledWith(file, 'r1');
+        expect(mockUpload).not.toHaveBeenCalled();
+        expect(rpcArgs(supabase, 'update_recipe').p_recipe).toEqual(
+          expect.objectContaining({ image_url: imageUrl('file.jpg') }),
+        );
+        expect(remove).toHaveBeenCalledWith(['old.jpg']);
+      });
+
+      it('ignores a kept file when the URL is the selected image', async () => {
+        const current = imageUrl('old.jpg');
+        arrange({ current: { image_url: current } });
+
+        await expect(
+          run({ imageUrl: current, imageSource: 'url' }, ['4'], photo()),
+        ).rejects.toThrow(redirectTo('/recipes/r1'));
+
+        expect(mockUploadFile).not.toHaveBeenCalled();
+        expect(mockUpload).not.toHaveBeenCalled();
       });
 
       it('keeps the current image and flags an error when the upload fails', async () => {

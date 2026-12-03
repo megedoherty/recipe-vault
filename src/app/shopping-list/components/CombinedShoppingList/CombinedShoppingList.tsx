@@ -106,9 +106,7 @@ export default function CombinedShoppingList({
         {Object.entries(itemsByCategory).map(([category, items]) => (
           <li key={category}>
             <h2>{category}</h2>
-            <ul
-              className={`${styles.itemList} ${showDetails ? '' : styles.compactList}`}
-            >
+            <ul className={styles.itemList}>
               {items?.map((item) => (
                 <li
                   key={item.groupKey}

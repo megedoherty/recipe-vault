@@ -24,12 +24,7 @@
 .itemList {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
   margin-top: 0.5rem;
-}
-
-.compactList {
-  gap: 0.125rem;
 }
 
 .item {

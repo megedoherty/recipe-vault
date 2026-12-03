@@ -6,6 +6,9 @@ import { createClient } from '@/lib/supabase/server';
 import { safeFetch } from '@/lib/utils/safeFetch';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+// Uploaded files travel in the Server Action request body, which Vercel caps
+// at 4.5 MB (see bodySizeLimit in next.config.ts). Fetched URLs aren't affected.
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -14,6 +17,75 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/avif': 'avif',
 };
 
+/**
+ * Upload image bytes to the recipe-images bucket and return the public URL, or
+ * null if the upload fails.
+ */
+async function uploadToBucket(
+  bytes: Uint8Array,
+  contentType: string,
+  extension: string,
+  recipeId: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const blob = new Blob([bytes as BlobPart], { type: contentType });
+
+  // Timestamp keeps the public URL unique so browser/CDN caches don't serve a stale image
+  const fileName = `${recipeId}-${Date.now()}.${extension}`;
+
+  const { data, error } = await supabase.storage
+    .from('recipe-images')
+    .upload(fileName, blob, { contentType });
+
+  if (error) {
+    console.error('Error uploading image:', error);
+    return null;
+  }
+
+  const { data: urlData } = supabase.storage
+    .from('recipe-images')
+    .getPublicUrl(data.path);
+
+  return urlData.publicUrl;
+}
+
+/**
+ * Upload an image file chosen by the user. Returns the public URL, or null if
+ * the file is invalid or the upload fails.
+ */
+export async function uploadImageFile(
+  file: File,
+  recipeId: string,
+): Promise<string | null> {
+  if (!(await getUser())) {
+    return null;
+  }
+
+  // Extension comes from our allowlist, never from the user's filename
+  const contentType = file.type.toLowerCase();
+  const extension = IMAGE_EXTENSIONS[contentType];
+  if (!extension) {
+    console.error(`Unsupported image type: ${contentType || 'unknown'}`);
+    return null;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    console.error('Image file is too large');
+    return null;
+  }
+
+  try {
+    return await uploadToBucket(
+      new Uint8Array(await file.arrayBuffer()),
+      contentType,
+      extension,
+      recipeId,
+    );
+  } catch (error) {
+    console.error('Error processing image upload:', error);
+    return null;
+  }
+}
+
 export async function uploadImageFromUrl(
   imageUrl: string,
   recipeId: string,
@@ -21,8 +93,6 @@ export async function uploadImageFromUrl(
   if (!(await getUser())) {
     return null;
   }
-
-  const supabase = await createClient();
 
   try {
     // Fetch the image (blocks internal addresses, caps size)
@@ -49,31 +119,12 @@ export async function uploadImageFromUrl(
     if (!extension) {
       throw new Error(`Unsupported image type: ${contentType || 'unknown'}`);
     }
-    const blob = new Blob([new Uint8Array(response.body)], {
-      type: contentType,
-    });
-
-    // Timestamp keeps the public URL unique so browser/CDN caches don't serve a stale image
-    const fileName = `${recipeId}-${Date.now()}.${extension}`;
-
-    // Upload to Supabase Storage
-    const { data, error } = await supabase.storage
-      .from('recipe-images')
-      .upload(fileName, blob, {
-        contentType: contentType,
-      });
-
-    if (error) {
-      console.error('Error uploading image:', error);
-      return null;
-    }
-
-    // Get the public URL
-    const { data: urlData } = supabase.storage
-      .from('recipe-images')
-      .getPublicUrl(data.path);
-
-    return urlData.publicUrl;
+    return await uploadToBucket(
+      new Uint8Array(response.body),
+      contentType,
+      extension,
+      recipeId,
+    );
   } catch (error) {
     console.error('Error processing image upload:', error);
     return null;

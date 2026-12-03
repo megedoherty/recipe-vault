@@ -4,7 +4,7 @@ import { User } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import { uploadImageFromUrl } from '@/lib/actions/images';
+import { uploadImageFile, uploadImageFromUrl } from '@/lib/actions/images';
 import { findRecipeBySourceUrl } from '@/lib/supabase/queries/recipes';
 import { canModifyRecipe, getUser } from '@/lib/supabase/queries/user';
 import { createClient } from '@/lib/supabase/server';
@@ -140,6 +140,18 @@ const createIngredientsPayload = (
 };
 
 /**
+ * The image file chosen in the form, if any. An empty file input submits a
+ * zero-byte File, which counts as no file. The form disables the file input
+ * while a URL image is selected, so the kept upload isn't normally sent.
+ * imageSource still says which one wins, in case a file arrives anyway.
+ */
+function getImageFile(formData: FormData): File | null {
+  if (formData.get('imageSource') === 'url') return null;
+  const file = formData.get('imageFile');
+  return file instanceof File && file.size > 0 ? file : null;
+}
+
+/**
  * Add a new recipe to the database.
  *
  * The recipe, its ingredients and its equipment are written together by the
@@ -159,6 +171,7 @@ export async function addRecipe(
   const source_url = normalizeSourceUrl(rawFormData.sourceUrl as string);
   const imageUrlInput = rawFormData.imageUrl as string;
   const isSupabaseUrl = isAllowedImageUrl(imageUrlInput?.trim());
+  const imageFile = getImageFile(formData);
   const category_id = rawFormData.categoryId
     ? Number(rawFormData.categoryId)
     : null;
@@ -246,8 +259,10 @@ export async function addRecipe(
   // Upload image if provided and not already a Supabase URL. Done last so a
   // failed insert above doesn't leave an orphaned image in storage.
   let imageFailed = false;
-  if (imageUrlInput && !isSupabaseUrl) {
-    const uploadedUrl = await uploadImageFromUrl(imageUrlInput, recipeId);
+  if (imageFile || (imageUrlInput && !isSupabaseUrl)) {
+    const uploadedUrl = imageFile
+      ? await uploadImageFile(imageFile, recipeId)
+      : await uploadImageFromUrl(imageUrlInput, recipeId);
     imageFailed = !uploadedUrl;
     if (uploadedUrl) {
       // Update recipe with uploaded image URL
@@ -279,6 +294,7 @@ export async function updateRecipe(
   const rawFormData = Object.fromEntries(formData);
   const name = rawFormData.recipeName as string;
   const imageUrlInput = rawFormData.imageUrl as string;
+  const imageFile = getImageFile(formData);
   const source_url = normalizeSourceUrl(rawFormData.sourceUrl as string);
   const category_id = rawFormData.categoryId
     ? Number(rawFormData.categoryId)
@@ -335,11 +351,14 @@ export async function updateRecipe(
   let imageFailed = false;
   let newUploadUrl: string | null = null;
   if (
-    imageUrlInput &&
-    imageUrlInput !== currentImageUrl &&
-    !isAllowedImageUrl(imageUrlInput.trim())
+    imageFile ||
+    (imageUrlInput &&
+      imageUrlInput !== currentImageUrl &&
+      !isAllowedImageUrl(imageUrlInput.trim()))
   ) {
-    const uploadedUrl = await uploadImageFromUrl(imageUrlInput, recipeId);
+    const uploadedUrl = imageFile
+      ? await uploadImageFile(imageFile, recipeId)
+      : await uploadImageFromUrl(imageUrlInput, recipeId);
     imageFailed = !uploadedUrl;
     newUploadUrl = uploadedUrl;
     image_url = uploadedUrl ?? currentImageUrl;

@@ -27,3 +27,48 @@
 .image {
   object-fit: cover;
 }
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.uploadRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.fileName {
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--error);
+  margin: 0;
+}
+
+.singleTile {
+  width: 10rem;
+}
+
+.singleTileWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 10rem;
+}
+
+.caption {
+  font-size: var(--font-size-small);
+  color: var(--text-muted);
+}

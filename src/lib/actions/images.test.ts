@@ -3,7 +3,7 @@ import { getUser } from '@/lib/supabase/queries/user';
 import { createClient } from '@/lib/supabase/server';
 import { safeFetch } from '@/lib/utils/safeFetch';
 
-import { uploadImageFromUrl } from './images';
+import { uploadImageFile, uploadImageFromUrl } from './images';
 
 jest.mock('@/lib/supabase/queries/user', () => ({ getUser: jest.fn() }));
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }));
@@ -163,5 +163,73 @@ describe('uploadImageFromUrl', () => {
     expect(consoleError).toHaveBeenCalledWith('Error uploading image:', {
       message: 'full',
     });
+  });
+});
+
+describe('uploadImageFile', () => {
+  const upload = jest.fn();
+  const getPublicUrl = jest.fn();
+  const from = jest.fn();
+  let consoleError: jest.SpyInstance;
+  const file = (type = 'image/png', size = 3) =>
+    new File([new Uint8Array(size)], 'my photo.exe', { type });
+
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(1700000000000);
+    consoleError = jest.spyOn(console, 'error').mockImplementation();
+    (getUser as jest.Mock).mockResolvedValue({ id: 'u1' });
+    from.mockReturnValue({ upload, getPublicUrl });
+    (createClient as jest.Mock).mockResolvedValue({ storage: { from } });
+    upload.mockResolvedValue({ data: { path: 'r1-1.png' }, error: null });
+    getPublicUrl.mockReturnValue({
+      data: { publicUrl: 'https://proj.supabase.co/recipe-images/r1.png' },
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('returns null when signed out', async () => {
+    (getUser as jest.Mock).mockResolvedValue(null);
+
+    await expect(uploadImageFile(file(), 'r1')).resolves.toBeNull();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('uploads under a name from our allowlist, not the filename', async () => {
+    await expect(uploadImageFile(file(), 'r1')).resolves.toBe(
+      'https://proj.supabase.co/recipe-images/r1.png',
+    );
+
+    expect(from).toHaveBeenCalledWith('recipe-images');
+    expect(upload).toHaveBeenCalledWith(
+      'r1-1700000000000.png',
+      expect.any(Blob),
+      { contentType: 'image/png' },
+    );
+  });
+
+  it.each(['image/svg+xml', 'application/pdf', ''])(
+    'rejects unsupported type %p',
+    async (type) => {
+      await expect(uploadImageFile(file(type), 'r1')).resolves.toBeNull();
+      expect(upload).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+    },
+  );
+
+  it('rejects files over 4 MB', async () => {
+    await expect(
+      uploadImageFile(file('image/png', 4 * 1024 * 1024 + 1), 'r1'),
+    ).resolves.toBeNull();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('returns null when the storage upload fails', async () => {
+    upload.mockResolvedValue({ data: null, error: { message: 'full' } });
+
+    await expect(uploadImageFile(file(), 'r1')).resolves.toBeNull();
+    expect(getPublicUrl).not.toHaveBeenCalled();
   });
 });
