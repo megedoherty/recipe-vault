@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { setPurchased } from '@/lib/actions/shoppingList';
+import { setPurchased, setShoppingListNote } from '@/lib/actions/shoppingList';
 import { ShoppingListItem } from '@/types';
 
 import ShoppingListView from './ShoppingListView';
@@ -9,6 +9,11 @@ jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
   setPurchased: jest.fn(),
+  setShoppingListNote: jest.fn(),
+}));
+
+jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
+  useToast: () => ({ showToast: jest.fn(), dismissToast: jest.fn() }),
 }));
 
 jest.mock('@/lib/actions/shoppingListShare', () => ({
@@ -28,6 +33,7 @@ const items: ShoppingListItem[] = [
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    note: null,
     createdAt: null,
   },
   {
@@ -40,6 +46,7 @@ const items: ShoppingListItem[] = [
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    note: null,
     createdAt: null,
   },
 ];
@@ -100,6 +107,38 @@ describe('ShoppingListView', () => {
         screen.getByRole('checkbox', { name: '2 cups milk' }),
       ).toBeChecked();
     });
+  });
+
+  it('should show a saved note immediately without waiting on the action to resolve', async () => {
+    const mockSetNote = setShoppingListNote as jest.MockedFunction<
+      typeof setShoppingListNote
+    >;
+    // Never resolves, simulating an in-flight request.
+    mockSetNote.mockReturnValue(new Promise(() => {}));
+
+    render(<ShoppingListView {...defaultProps} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Note for milk' }));
+    const input = screen.getByRole('textbox', { name: 'Note for milk' });
+    fireEvent.change(input, { target: { value: 'Kewpie please' } });
+    fireEvent.blur(input);
+
+    // The note went to both underlying rows of the combined milk line
+    await waitFor(() => {
+      expect(screen.getByText('Kewpie please')).toBeInTheDocument();
+    });
+    expect(mockSetNote).toHaveBeenCalledWith(['a', 'b'], 'Kewpie please');
+  });
+
+  it('should show the note from the rows in a combined line', () => {
+    render(
+      <ShoppingListView
+        {...defaultProps}
+        items={[items[0], { ...items[1], note: 'have some at home' }]}
+      />,
+    );
+
+    expect(screen.getByText('have some at home')).toBeInTheDocument();
   });
 
   it('should use initialPreferGrams to set the starting unit toggle state', () => {

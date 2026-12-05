@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
   removeFromShoppingList,
   setPurchased,
+  setShoppingListNote,
 } from '@/lib/actions/shoppingList';
 import { CombinedShoppingListItem } from '@/types';
 
@@ -11,7 +12,18 @@ import CombinedShoppingList from './CombinedShoppingList';
 jest.mock('@/lib/actions/shoppingList', () => ({
   removeFromShoppingList: jest.fn(),
   setPurchased: jest.fn(),
+  setShoppingListNote: jest.fn(),
 }));
+
+const mockShowToast = jest.fn();
+
+jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
+  useToast: () => ({ showToast: mockShowToast, dismissToast: jest.fn() }),
+}));
+
+const mockSetNote = setShoppingListNote as jest.MockedFunction<
+  typeof setShoppingListNote
+>;
 
 const items: CombinedShoppingListItem[] = [
   {
@@ -21,6 +33,7 @@ const items: CombinedShoppingListItem[] = [
     quantity: 2,
     unit: 'cups',
     purchased: false,
+    note: null,
     sourceItemIds: ['a', 'b'],
     lines: ['1 cup milk (Recipe A)', '1 cup milk (Recipe B)'],
   },
@@ -31,6 +44,7 @@ const items: CombinedShoppingListItem[] = [
     quantity: 1,
     unit: 'cup',
     purchased: true,
+    note: null,
     sourceItemIds: ['c'],
     lines: ['1 cup flour (Recipe A)'],
   },
@@ -121,14 +135,8 @@ describe('CombinedShoppingList', () => {
       />,
     );
 
-    const milkRow = screen
-      .getByRole('checkbox', { name: '2 cups milk' })
-      .closest('li');
-    const removeButton = milkRow?.querySelector('button');
-    if (!removeButton) throw new Error('Remove button not found');
-
     await act(async () => {
-      fireEvent.click(removeButton);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove milk' }));
     });
 
     expect(onOptimisticUpdate).toHaveBeenCalledWith({
@@ -226,6 +234,177 @@ describe('CombinedShoppingList', () => {
     expect(onToggleUnits).toHaveBeenCalled();
   });
 
+  describe('notes', () => {
+    const withNote = items.map((item) =>
+      item.groupKey === '10' ? { ...item, note: 'Kewpie please' } : item,
+    );
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockSetNote.mockResolvedValue({ success: true });
+    });
+
+    it('shows a line note, and none for lines without one', () => {
+      render(<CombinedShoppingList {...defaultProps} items={withNote} />);
+
+      expect(screen.getByText('Kewpie please')).toBeInTheDocument();
+      expect(screen.getAllByText(/Kewpie/)).toHaveLength(1);
+    });
+
+    it('keeps the note visible when details are turned off', () => {
+      render(<CombinedShoppingList {...defaultProps} items={withNote} />);
+
+      fireEvent.click(screen.getByRole('switch', { name: 'Details' }));
+
+      expect(
+        screen.queryByText('1 cup milk (Recipe A)'),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('Kewpie please')).toBeInTheDocument();
+    });
+
+    it('keeps the note visible on a checked line', () => {
+      render(
+        <CombinedShoppingList
+          {...defaultProps}
+          items={withNote.map((item) => ({ ...item, purchased: true }))}
+        />,
+      );
+
+      expect(screen.getByText('Kewpie please')).toBeInTheDocument();
+    });
+
+    it('labels the note button Add or Edit depending on the note', () => {
+      render(<CombinedShoppingList {...defaultProps} items={withNote} />);
+
+      expect(
+        screen.getByRole('button', { name: 'Edit Note for milk' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Add Note for flour' }),
+      ).toBeInTheDocument();
+    });
+
+    it('saves a new note optimistically and calls the action with every source id', async () => {
+      const onOptimisticUpdate = jest.fn();
+      render(
+        <CombinedShoppingList
+          {...defaultProps}
+          onOptimisticUpdate={onOptimisticUpdate}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add Note for milk' }),
+      );
+      const input = screen.getByRole('textbox', { name: 'Note for milk' });
+      fireEvent.change(input, { target: { value: 'have some at home' } });
+      await act(async () => {
+        fireEvent.blur(input);
+      });
+
+      expect(onOptimisticUpdate).toHaveBeenCalledWith({
+        type: 'setNote',
+        itemIds: ['a', 'b'],
+        note: 'have some at home',
+      });
+      expect(mockSetNote).toHaveBeenCalledWith(['a', 'b'], 'have some at home');
+      expect(mockShowToast).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('textbox', { name: 'Note for milk' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('opens the editor when the note text is clicked', () => {
+      render(<CombinedShoppingList {...defaultProps} items={withNote} />);
+
+      fireEvent.click(screen.getByText('Kewpie please'));
+
+      expect(
+        screen.getByRole('textbox', { name: 'Note for milk' }),
+      ).toHaveValue('Kewpie please');
+    });
+
+    it('clears the note when it is emptied', async () => {
+      const onOptimisticUpdate = jest.fn();
+      render(
+        <CombinedShoppingList
+          {...defaultProps}
+          items={withNote}
+          onOptimisticUpdate={onOptimisticUpdate}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit Note for milk' }),
+      );
+      const input = screen.getByRole('textbox', { name: 'Note for milk' });
+      fireEvent.change(input, { target: { value: '  ' } });
+      await act(async () => {
+        fireEvent.blur(input);
+      });
+
+      expect(onOptimisticUpdate).toHaveBeenCalledWith({
+        type: 'setNote',
+        itemIds: ['a', 'b'],
+        note: null,
+      });
+      expect(mockSetNote).toHaveBeenCalledWith(['a', 'b'], null);
+    });
+
+    it('shows a toast when the action reports failure', async () => {
+      mockSetNote.mockResolvedValue({ success: false, error: 'nope' });
+      render(<CombinedShoppingList {...defaultProps} />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add Note for milk' }),
+      );
+      const input = screen.getByRole('textbox', { name: 'Note for milk' });
+      fireEvent.change(input, { target: { value: 'Kewpie' } });
+      await act(async () => {
+        fireEvent.blur(input);
+      });
+
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Couldn't save note. Please try again!",
+      );
+    });
+
+    it('shows a toast when the action throws', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockSetNote.mockRejectedValue(new Error('network'));
+      render(<CombinedShoppingList {...defaultProps} />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add Note for milk' }),
+      );
+      const input = screen.getByRole('textbox', { name: 'Note for milk' });
+      fireEvent.change(input, { target: { value: 'Kewpie' } });
+      await act(async () => {
+        fireEvent.blur(input);
+      });
+
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Couldn't save note. Please try again!",
+      );
+    });
+
+    it('edits one line at a time', () => {
+      render(<CombinedShoppingList {...defaultProps} />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add Note for milk' }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add Note for flour' }),
+      );
+
+      expect(screen.getAllByRole('textbox')).toHaveLength(1);
+      expect(
+        screen.getByRole('textbox', { name: 'Note for flour' }),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('readOnly', () => {
     beforeEach(() => {
       jest.clearAllMocks();
@@ -256,6 +435,20 @@ describe('CombinedShoppingList', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: '2 cups milk' }));
 
       expect(setPurchased).not.toHaveBeenCalled();
+    });
+
+    it('shows notes as plain text with no way to edit them', () => {
+      render(
+        <CombinedShoppingList
+          {...defaultProps}
+          items={items.map((item) => ({ ...item, note: 'Kewpie please' }))}
+          readOnly
+        />,
+      );
+
+      expect(screen.getAllByText('Kewpie please')).toHaveLength(2);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(setShoppingListNote).not.toHaveBeenCalled();
     });
 
     it('words the empty state for a viewer', () => {

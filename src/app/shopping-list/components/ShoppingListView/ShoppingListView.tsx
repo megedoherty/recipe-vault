@@ -30,6 +30,7 @@ interface ShoppingListViewProps {
 
 export type OptimisticShoppingListAction =
   | { type: 'setPurchased'; itemIds: string[]; purchased: boolean }
+  | { type: 'setNote'; itemIds: string[]; note: string | null }
   | { type: 'remove'; itemIds: string[] }
   | { type: 'clear' };
 
@@ -42,6 +43,12 @@ function shoppingListReducer(
       return items.map((item) =>
         action.itemIds.includes(item.id)
           ? { ...item, purchased: action.purchased }
+          : item,
+      );
+    case 'setNote':
+      return items.map((item) =>
+        action.itemIds.includes(item.id)
+          ? { ...item, note: action.note }
           : item,
       );
     case 'remove':

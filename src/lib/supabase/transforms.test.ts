@@ -439,9 +439,17 @@ describe('transformShoppingListItems', () => {
         normalizedIngredientName: 'All-purpose flour',
         category: 'Flours & Starches',
         purchased: false,
+        note: null,
         createdAt: null,
       },
     ]);
+  });
+
+  it('keeps the note when present', () => {
+    const [result] = transformShoppingListItems([
+      makeShoppingListItemDb({ note: 'Kewpie' }),
+    ]);
+    expect(result.note).toBe('Kewpie');
   });
 
   it('keeps created_at as createdAt when present', () => {

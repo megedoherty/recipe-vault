@@ -1,0 +1,25 @@
+.note {
+  padding-inline-start: 2rem;
+  margin-top: 0.25rem;
+}
+
+.text {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.editable {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+}

@@ -36,7 +36,7 @@
 
   @media (width >= 768px) {
     grid-template-columns: 14rem 1fr auto;
-    gap: 1.25rem;
+    column-gap: 1.25rem;
   }
 }
 
@@ -59,4 +59,15 @@
     grid-column: unset;
     padding-inline-start: 0;
   }
+}
+
+.actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* The checkbox and its note share one grid cell, so the note stays right under
+   the item name however tall the details list is */
+.main {
+  min-width: 0;
 }

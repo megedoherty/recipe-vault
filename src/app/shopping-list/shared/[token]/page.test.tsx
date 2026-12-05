@@ -21,6 +21,11 @@ jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
   setPurchased: jest.fn(),
+  setShoppingListNote: jest.fn(),
+}));
+
+jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
+  useToast: () => ({ showToast: jest.fn(), dismissToast: jest.fn() }),
 }));
 jest.mock('@/lib/actions/shoppingListShare', () => ({
   createShoppingListShare: jest.fn(),
@@ -28,7 +33,12 @@ jest.mock('@/lib/actions/shoppingListShare', () => ({
   revokeShoppingListShare: jest.fn(),
 }));
 
-const item = (id: string, name: string, purchased: boolean) => ({
+const item = (
+  id: string,
+  name: string,
+  purchased: boolean,
+  note: string | null = null,
+) => ({
   id,
   recipeId: 'r1',
   recipeName: 'Pancakes',
@@ -38,6 +48,7 @@ const item = (id: string, name: string, purchased: boolean) => ({
   normalizedIngredientName: null,
   category: 'Dairy',
   purchased,
+  note,
 });
 
 const renderPage = async (token = 'tok') =>
@@ -103,6 +114,19 @@ describe('SharedShoppingListPage', () => {
     ['Share', 'Clear List'].forEach((name) =>
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument(),
     );
+  });
+
+  it("shows the owner's notes, with no way to edit them", async () => {
+    (getSharedShoppingListItems as jest.Mock).mockResolvedValue([
+      item('a', 'milk', false, 'Kewpie please'),
+    ]);
+    await renderPage();
+
+    expect(screen.getByText('Kewpie please')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Note for/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('renders an empty shared list', async () => {

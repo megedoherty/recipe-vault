@@ -2,12 +2,51 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { SHOPPING_LIST_NOTE_MAX_LENGTH } from '@/constants';
 import { createClient } from '@/lib/supabase/server';
+import { combinedGroupKey } from '@/lib/utils/shoppingList';
 import { RecipeIngredientDisplay } from '@/types';
 
 interface ActionsResponse {
   success: boolean;
   error?: string;
+}
+
+type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * The user's existing notes by combined-line key (see combinedGroupKey). New
+ * rows copy their line's note so it survives the row that carried it being
+ * removed. Failing to look notes up shouldn't block adding to the list, so
+ * errors are logged and treated as no notes.
+ */
+async function getNotesByGroup(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from('shopping_list_item')
+    .select('name, normalized_ingredient_id, note')
+    .eq('user_id', userId)
+    .not('note', 'is', null)
+    .order('created_at', { ascending: true });
+
+  const notes = new Map<string, string>();
+
+  if (error || !data) {
+    console.error(error);
+    return notes;
+  }
+
+  for (const row of data) {
+    const key = combinedGroupKey(row.normalized_ingredient_id, row.name);
+    // The oldest note wins if a line somehow has more than one
+    if (row.note && !notes.has(key)) {
+      notes.set(key, row.note);
+    }
+  }
+
+  return notes;
 }
 
 /**
@@ -18,6 +57,7 @@ function createShoppingListInsert(
   recipeId: string | null,
   recipeName: string | null,
   userId: string,
+  notes: Map<string, string>,
 ) {
   return ingredients.map((ingredient) => ({
     user_id: userId,
@@ -27,6 +67,10 @@ function createShoppingListInsert(
     quantity: ingredient.quantity,
     normalized_ingredient_id: ingredient.normalizedIngredientId,
     purchased: false,
+    note:
+      notes.get(
+        combinedGroupKey(ingredient.normalizedIngredientId, ingredient.name),
+      ) ?? null,
   }));
 }
 
@@ -56,6 +100,7 @@ export async function addToShoppingList(
     recipeId,
     recipeName,
     user.id,
+    await getNotesByGroup(supabase, user.id),
   );
 
   const { error } = await supabase.from('shopping_list_item').insert(rows);
@@ -103,17 +148,25 @@ export async function addCustomListToShoppingList(
 
   const recipeName = listName.trim() === '' ? null : listName.trim();
 
-  const rows = cleanItems.map((item) => ({
-    user_id: user.id,
-    recipe_id: null,
-    recipe_name: recipeName,
-    name: item.name.trim(),
-    quantity: item.quantity?.trim() ? item.quantity.trim() : null,
-    normalized_ingredient_id: item.ingredientId
+  const notes = await getNotesByGroup(supabase, user.id);
+
+  const rows = cleanItems.map((item) => {
+    const name = item.name.trim();
+    const normalizedIngredientId = item.ingredientId
       ? Number(item.ingredientId)
-      : null,
-    purchased: false,
-  }));
+      : null;
+
+    return {
+      user_id: user.id,
+      recipe_id: null,
+      recipe_name: recipeName,
+      name,
+      quantity: item.quantity?.trim() ? item.quantity.trim() : null,
+      normalized_ingredient_id: normalizedIngredientId,
+      purchased: false,
+      note: notes.get(combinedGroupKey(normalizedIngredientId, name)) ?? null,
+    };
+  });
 
   const { error } = await supabase.from('shopping_list_item').insert(rows);
 
@@ -157,6 +210,65 @@ export async function setPurchased(
   if (error) {
     console.error(error);
     return { success: false, error: error.message };
+  }
+
+  revalidatePath('/shopping-list');
+
+  return { success: true };
+}
+
+/**
+ * Saves a note on a combined line by writing it to every row in the line (its
+ * sourceItemIds), like setPurchased. A blank note clears it. Rows added to the
+ * line later inherit the note (see getNotesByGroup).
+ */
+export async function setShoppingListNote(
+  itemIds: string[],
+  note: string | null,
+): Promise<ActionsResponse> {
+  if (
+    !Array.isArray(itemIds) ||
+    !itemIds.every((id) => typeof id === 'string') ||
+    (note !== null && typeof note !== 'string')
+  ) {
+    return { success: false, error: 'Invalid note' };
+  }
+
+  if (itemIds.length === 0) {
+    return { success: true };
+  }
+
+  const cleanNote = note?.trim() ? note.trim() : null;
+
+  if (cleanNote && cleanNote.length > SHOPPING_LIST_NOTE_MAX_LENGTH) {
+    return {
+      success: false,
+      error: `Notes can be up to ${SHOPPING_LIST_NOTE_MAX_LENGTH} characters`,
+    };
+  }
+
+  const supabase = await createClient();
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData.user;
+
+  if (!user) {
+    return { success: false, error: 'User not found' };
+  }
+
+  const { data, error } = await supabase
+    .from('shopping_list_item')
+    .update({ note: cleanNote })
+    .eq('user_id', user.id)
+    .in('id', itemIds)
+    .select('id');
+
+  if (error) {
+    console.error(error);
+    return { success: false, error: error.message };
+  }
+
+  if (!data || data.length === 0) {
+    return { success: false, error: 'Item not found' };
   }
 
   revalidatePath('/shopping-list');

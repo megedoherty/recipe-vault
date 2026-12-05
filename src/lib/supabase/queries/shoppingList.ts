@@ -18,7 +18,7 @@ export async function getShoppingListItems(): Promise<ShoppingListItem[]> {
   const { data, error } = await supabase
     .from('shopping_list_item')
     .select(
-      'id, recipe_id, recipe_name, name, quantity, normalized_ingredient_id, purchased, created_at, ingredient(name, category)',
+      'id, recipe_id, recipe_name, name, quantity, normalized_ingredient_id, purchased, note, created_at, ingredient(name, category)',
     )
     .eq('user_id', userId)
     .order('created_at', { ascending: true })

@@ -541,6 +541,58 @@ check(
     }),
   ),
 );
+// --- Shopping list notes
+const noteUrl = `/rest/v1/shopping_list_item?user_id=eq.${A.id}&name=eq.eggs`;
+check(
+  'A can set a note on own item',
+  allowed(
+    await api(noteUrl, {
+      method: 'PATCH',
+      token: A.token,
+      body: { note: 'have some at home' },
+    }),
+  ),
+);
+check(
+  'Note over 200 characters is rejected',
+  !allowed(
+    await api(noteUrl, {
+      method: 'PATCH',
+      token: A.token,
+      body: { note: 'a'.repeat(201) },
+    }),
+  ),
+);
+check(
+  'Empty note is rejected (clear it with null)',
+  !allowed(
+    await api(noteUrl, {
+      method: 'PATCH',
+      token: A.token,
+      body: { note: '' },
+    }),
+  ),
+);
+check(
+  'B cannot set a note on A item',
+  blocked(
+    await api(noteUrl, {
+      method: 'PATCH',
+      token: B.token,
+      body: { note: 'not yours' },
+    }),
+  ),
+);
+const sharedNote = await rpcShared(tokenA);
+check(
+  'Token holder sees A notes',
+  sharedNote.status === 200 &&
+    sharedNote.json.some(
+      (i) => i.name === 'eggs' && i.note === 'have some at home',
+    ),
+  JSON.stringify(sharedNote),
+);
+
 check(
   'B cannot delete A share',
   blocked(

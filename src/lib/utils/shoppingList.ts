@@ -1,5 +1,6 @@
 import { numericQuantity } from 'numeric-quantity';
 
+import { SHOPPING_LIST_NOTE_MAX_LENGTH } from '@/constants';
 import {
   CUPS_AMOUNT,
   cupsAtStartRegex,
@@ -500,6 +501,36 @@ export function resolveCombinedQuantity(
 }
 
 /**
+ * The key that decides which shopping list rows form one combined line: the
+ * normalized ingredient id, or the lowercased name when there isn't one. Server
+ * actions use it too, so a new row can inherit its line's note.
+ */
+export function combinedGroupKey(
+  normalizedIngredientId: number | null,
+  name: string,
+): string {
+  return normalizedIngredientId != null
+    ? normalizedIngredientId.toString()
+    : `name:${name.toLowerCase().trim()}`;
+}
+
+/**
+ * The note for a combined line. Saving a note writes it to every row in the
+ * line and new rows inherit it, so the rows normally agree; if they ever
+ * differ, show each distinct note once. The result is capped at the note
+ * length limit so it can always be saved back.
+ */
+function combineNotes(items: ShoppingListItem[]): string | null {
+  const notes = new Set(
+    items.map((item) => item.note?.trim()).filter((note) => !!note),
+  );
+
+  return notes.size > 0
+    ? [...notes].join('; ').slice(0, SHOPPING_LIST_NOTE_MAX_LENGTH)
+    : null;
+}
+
+/**
  * Groups shopping list items by normalized ingredient id, combining quantities
  * across recipes. Items with no normalizedIngredientId fall back to grouping by
  * lowercased raw name, so unmatched ingredients with the same name still combine.
@@ -510,9 +541,7 @@ export function groupCombined(
   preferGrams: boolean = true,
 ): CombinedShoppingListItem[] {
   const groups = Object.groupBy(items, (item) =>
-    item.normalizedIngredientId != null
-      ? item.normalizedIngredientId.toString()
-      : `name:${item.name.toLowerCase().trim()}`,
+    combinedGroupKey(item.normalizedIngredientId, item.name),
   );
 
   return Object.entries(groups)
@@ -533,6 +562,7 @@ export function groupCombined(
         quantity,
         unit: resultUnit,
         purchased: groupItems.every((item) => item.purchased),
+        note: combineNotes(groupItems),
         sourceItemIds: groupItems.map((item) => item.id),
         lines: groupItems.map((item) =>
           `${item.quantity ?? ''} ${item.name} (${item.recipeName ?? 'Manually Added'})`.trim(),

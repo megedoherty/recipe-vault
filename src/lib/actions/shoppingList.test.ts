@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { revalidatePath } from 'next/cache';
 
+import { SHOPPING_LIST_NOTE_MAX_LENGTH } from '@/constants';
 import { createClient } from '@/lib/supabase/server';
 import { RecipeIngredientDisplay } from '@/types';
 
@@ -10,8 +11,13 @@ import {
   clearShoppingList,
   removeFromShoppingList,
   setPurchased,
+  setShoppingListNote,
 } from './shoppingList';
-import { createSupabaseMock, QueryResult } from './testUtils';
+import {
+  createQueryBuilder,
+  createSupabaseMock,
+  QueryResult,
+} from './testUtils';
 
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }));
@@ -29,6 +35,29 @@ const setup = (
   (createClient as jest.Mock).mockResolvedValue(supabase);
   return supabase;
 };
+
+type ExistingNote = {
+  name: string;
+  normalized_ingredient_id: number | null;
+  note: string;
+};
+
+// Add actions first look up the user's notes (call 1), then insert (call 2)
+const setupAdd = (
+  result: QueryResult = {},
+  user: { id: string } | null = USER,
+  existingNotes: ExistingNote[] = [],
+) => {
+  const supabase = createSupabaseMock({
+    user,
+    tables: { shopping_list_item: [{ data: existingNotes }, result] },
+  });
+  (createClient as jest.Mock).mockResolvedValue(supabase);
+  return supabase;
+};
+
+const insertBuilder = (supabase: ReturnType<typeof createSupabaseMock>) =>
+  supabase.builders.shopping_list_item[1];
 
 const lastBuilder = (supabase: ReturnType<typeof createSupabaseMock>) =>
   supabase.builders.shopping_list_item[0];
@@ -58,7 +87,7 @@ describe('shopping list actions', () => {
 
   describe('addToShoppingList', () => {
     it('rejects an empty selection without touching the database', async () => {
-      const supabase = setup();
+      const supabase = setupAdd();
 
       await expect(addToShoppingList([], 'r1', 'Pie')).resolves.toEqual({
         success: false,
@@ -68,7 +97,7 @@ describe('shopping list actions', () => {
     });
 
     it('fails when signed out', async () => {
-      const supabase = setup({}, null);
+      const supabase = setupAdd({}, null);
 
       await expect(
         addToShoppingList([ingredient()], 'r1', 'Pie'),
@@ -77,7 +106,7 @@ describe('shopping list actions', () => {
     });
 
     it('inserts one unpurchased row per ingredient and revalidates', async () => {
-      const supabase = setup();
+      const supabase = setupAdd();
 
       const result = await addToShoppingList(
         [
@@ -94,7 +123,7 @@ describe('shopping list actions', () => {
 
       expect(result).toEqual({ success: true });
       expect(supabase.from).toHaveBeenCalledWith('shopping_list_item');
-      expect(lastBuilder(supabase).insert).toHaveBeenCalledWith([
+      expect(insertBuilder(supabase).insert).toHaveBeenCalledWith([
         {
           user_id: 'user-1',
           recipe_id: 'r1',
@@ -103,6 +132,7 @@ describe('shopping list actions', () => {
           quantity: '2 cups',
           normalized_ingredient_id: 5,
           purchased: false,
+          note: null,
         },
         {
           user_id: 'user-1',
@@ -112,14 +142,72 @@ describe('shopping list actions', () => {
           quantity: null,
           normalized_ingredient_id: null,
           purchased: false,
+          note: null,
         },
       ]);
       expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
       expect(revalidatePath).toHaveBeenCalledWith('/recipes/[id]', 'page');
     });
 
+    it("copies an existing line's note onto new rows in that line", async () => {
+      const supabase = setupAdd({}, USER, [
+        { name: 'flour', normalized_ingredient_id: 5, note: 'bread flour' },
+        { name: 'Sea salt', normalized_ingredient_id: null, note: 'Maldon' },
+      ]);
+
+      await addToShoppingList(
+        [
+          ingredient(),
+          ingredient({
+            name: ' sea SALT',
+            normalizedIngredientId: null,
+            quantity: null,
+          }),
+          ingredient({ name: 'Sugar', normalizedIngredientId: 9 }),
+        ],
+        'r2',
+        'Bread',
+      );
+
+      expect(insertBuilder(supabase).insert).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'Flour', note: 'bread flour' }),
+        expect.objectContaining({ name: ' sea SALT', note: 'Maldon' }),
+        expect.objectContaining({ name: 'Sugar', note: null }),
+      ]);
+    });
+
+    it("looks up only the current user's notes", async () => {
+      const supabase = setupAdd();
+
+      await addToShoppingList([ingredient()], 'r1', 'Pie');
+
+      const lookup = supabase.builders.shopping_list_item[0];
+      expect(lookup.select).toHaveBeenCalledWith(
+        'name, normalized_ingredient_id, note',
+      );
+      expect(lookup.eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(lookup.not).toHaveBeenCalledWith('note', 'is', null);
+    });
+
+    it('still adds the rows when the note lookup fails', async () => {
+      const supabase = setupAdd();
+      // Fail only the lookup, not the insert
+      supabase.from.mockImplementationOnce(() => {
+        const builder = createQueryBuilder({ error: { message: 'boom' } });
+        supabase.builders.shopping_list_item = [builder];
+        return builder;
+      });
+
+      await expect(
+        addToShoppingList([ingredient()], 'r1', 'Pie'),
+      ).resolves.toEqual({ success: true });
+      expect(
+        supabase.builders.shopping_list_item[1].insert,
+      ).toHaveBeenCalledWith([expect.objectContaining({ note: null })]);
+    });
+
     it('returns the database error message when the insert fails', async () => {
-      setup({ error: { message: 'insert failed' } });
+      setupAdd({ error: { message: 'insert failed' } });
 
       await expect(
         addToShoppingList([ingredient()], 'r1', 'Pie'),
@@ -130,7 +218,7 @@ describe('shopping list actions', () => {
 
   describe('addCustomListToShoppingList', () => {
     it('rejects when every item name is blank', async () => {
-      const supabase = setup();
+      const supabase = setupAdd();
 
       await expect(
         addCustomListToShoppingList('Party', [
@@ -141,7 +229,7 @@ describe('shopping list actions', () => {
     });
 
     it('fails when signed out', async () => {
-      setup({}, null);
+      setupAdd({}, null);
 
       await expect(
         addCustomListToShoppingList('Party', [
@@ -151,7 +239,7 @@ describe('shopping list actions', () => {
     });
 
     it('trims values, drops blank items, and converts ingredient ids', async () => {
-      const supabase = setup();
+      const supabase = setupAdd();
 
       const result = await addCustomListToShoppingList('  Party  ', [
         { name: ' Chips ', quantity: ' 2 bags ', ingredientId: '12' },
@@ -161,7 +249,7 @@ describe('shopping list actions', () => {
       ]);
 
       expect(result).toEqual({ success: true });
-      expect(lastBuilder(supabase).insert).toHaveBeenCalledWith([
+      expect(insertBuilder(supabase).insert).toHaveBeenCalledWith([
         {
           user_id: 'user-1',
           recipe_id: null,
@@ -170,6 +258,7 @@ describe('shopping list actions', () => {
           quantity: '2 bags',
           normalized_ingredient_id: 12,
           purchased: false,
+          note: null,
         },
         expect.objectContaining({ name: 'Salsa', quantity: null }),
         expect.objectContaining({
@@ -182,19 +271,45 @@ describe('shopping list actions', () => {
     });
 
     it('uses a null list name when it is blank', async () => {
-      const supabase = setup();
+      const supabase = setupAdd();
 
       await addCustomListToShoppingList('   ', [
         { name: 'Chips', quantity: null, ingredientId: null },
       ]);
 
-      expect(lastBuilder(supabase).insert).toHaveBeenCalledWith([
+      expect(insertBuilder(supabase).insert).toHaveBeenCalledWith([
         expect.objectContaining({ recipe_name: null }),
       ]);
     });
 
+    it("copies an existing line's note onto matching custom items", async () => {
+      const supabase = setupAdd({}, USER, [
+        {
+          name: 'chips',
+          normalized_ingredient_id: null,
+          note: 'kettle cooked',
+        },
+        { name: 'Flour', normalized_ingredient_id: 5, note: 'bread flour' },
+      ]);
+
+      await addCustomListToShoppingList('Party', [
+        { name: ' Chips ', quantity: null, ingredientId: null },
+        { name: 'All-purpose flour', quantity: '1 bag', ingredientId: '5' },
+        { name: 'Dip', quantity: null, ingredientId: null },
+      ]);
+
+      expect(insertBuilder(supabase).insert).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'Chips', note: 'kettle cooked' }),
+        expect.objectContaining({
+          name: 'All-purpose flour',
+          note: 'bread flour',
+        }),
+        expect.objectContaining({ name: 'Dip', note: null }),
+      ]);
+    });
+
     it('returns the database error message when the insert fails', async () => {
-      setup({ error: { message: 'insert failed' } });
+      setupAdd({ error: { message: 'insert failed' } });
 
       await expect(
         addCustomListToShoppingList('Party', [
@@ -240,6 +355,107 @@ describe('shopping list actions', () => {
       setup({ error: { message: 'update failed' } });
 
       await expect(setPurchased(['a'], false)).resolves.toEqual({
+        success: false,
+        error: 'update failed',
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setShoppingListNote', () => {
+    it('succeeds without a query when there are no ids', async () => {
+      const supabase = setup();
+
+      await expect(setShoppingListNote([], 'Kewpie')).resolves.toEqual({
+        success: true,
+      });
+      expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('fails when signed out', async () => {
+      setup({}, null);
+
+      await expect(setShoppingListNote(['a'], 'Kewpie')).resolves.toEqual({
+        success: false,
+        error: 'User not found',
+      });
+    });
+
+    it("writes a trimmed note to the current user's matching rows", async () => {
+      const supabase = setup({ data: [{ id: 'a' }] });
+
+      await expect(
+        setShoppingListNote(['a', 'b'], '  Kewpie  '),
+      ).resolves.toEqual({ success: true });
+
+      const builder = lastBuilder(supabase);
+      expect(builder.update).toHaveBeenCalledWith({ note: 'Kewpie' });
+      expect(builder.eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(builder.in).toHaveBeenCalledWith('id', ['a', 'b']);
+      expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+    });
+
+    it.each([[''], ['   '], [null]])('clears the note for %p', async (note) => {
+      const supabase = setup();
+
+      await setShoppingListNote(['a'], note);
+
+      expect(lastBuilder(supabase).update).toHaveBeenCalledWith({
+        note: null,
+      });
+    });
+
+    it('accepts a note at the length limit', async () => {
+      const supabase = setup({ data: [{ id: 'a' }] });
+      const note = 'a'.repeat(SHOPPING_LIST_NOTE_MAX_LENGTH);
+
+      await expect(setShoppingListNote(['a'], note)).resolves.toEqual({
+        success: true,
+      });
+      expect(lastBuilder(supabase).update).toHaveBeenCalledWith({ note });
+    });
+
+    it('rejects malformed input without touching the database', async () => {
+      const supabase = setup();
+
+      await expect(
+        setShoppingListNote(['a'], 5 as unknown as string),
+      ).resolves.toEqual({ success: false, error: 'Invalid note' });
+      await expect(
+        setShoppingListNote('a' as unknown as string[], 'Kewpie'),
+      ).resolves.toEqual({ success: false, error: 'Invalid note' });
+      expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('fails when no rows matched', async () => {
+      setup({ data: [] });
+
+      await expect(setShoppingListNote(['gone'], 'Kewpie')).resolves.toEqual({
+        success: false,
+        error: 'Item not found',
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it('rejects a note over the limit without touching the database', async () => {
+      const supabase = setup();
+
+      await expect(
+        setShoppingListNote(
+          ['a'],
+          'a'.repeat(SHOPPING_LIST_NOTE_MAX_LENGTH + 1),
+        ),
+      ).resolves.toEqual({
+        success: false,
+        error: `Notes can be up to ${SHOPPING_LIST_NOTE_MAX_LENGTH} characters`,
+      });
+      expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('returns the database error message when the update fails', async () => {
+      setup({ error: { message: 'update failed' } });
+
+      await expect(setShoppingListNote(['a'], 'Kewpie')).resolves.toEqual({
         success: false,
         error: 'update failed',
       });

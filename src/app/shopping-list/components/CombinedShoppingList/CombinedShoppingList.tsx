@@ -1,18 +1,21 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
+import { NotebookPen, Trash2 } from 'lucide-react';
 import { ChangeEvent, startTransition, useState } from 'react';
 
 import Button from '@/components/atoms/Button/Button';
 import Checkbox from '@/components/atoms/Checkbox/Checkbox';
 import Switch from '@/components/atoms/Switch/Switch';
+import { useToast } from '@/components/molecules/Toast/ToastProvider';
 import {
   removeFromShoppingList,
   setPurchased,
+  setShoppingListNote,
 } from '@/lib/actions/shoppingList';
 import { sortByIngredientCategory } from '@/lib/utils/sort';
 import { CombinedShoppingListItem } from '@/types';
 
+import ShoppingListNote from '../ShoppingListNote/ShoppingListNote';
 import { OptimisticShoppingListAction } from '../ShoppingListView/ShoppingListView';
 import styles from './CombinedShoppingList.module.css';
 
@@ -34,6 +37,9 @@ export default function CombinedShoppingList({
 }: CombinedShoppingListProps) {
   const [showDetails, setShowDetails] = useState(true);
   const [hidePurchased, setHidePurchased] = useState(false);
+  // groupKey of the line whose note is being edited (one at a time)
+  const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const visibleItems = hidePurchased
     ? items.filter((item) => !item.purchased)
@@ -58,6 +64,30 @@ export default function CombinedShoppingList({
         purchased: checked,
       });
       await setPurchased(item.sourceItemIds, checked);
+    });
+  };
+
+  const handleSaveNote = (
+    item: CombinedShoppingListItem,
+    note: string | null,
+  ) => {
+    if (readOnly) return;
+
+    startTransition(async () => {
+      onOptimisticUpdate({
+        type: 'setNote',
+        itemIds: item.sourceItemIds,
+        note,
+      });
+      try {
+        const result = await setShoppingListNote(item.sourceItemIds, note);
+        if (!result.success) {
+          showToast("Couldn't save note. Please try again!");
+        }
+      } catch (error) {
+        console.error(error);
+        showToast("Couldn't save note. Please try again!");
+      }
     });
   };
 
@@ -112,17 +142,28 @@ export default function CombinedShoppingList({
                   key={item.groupKey}
                   className={`${styles.item} ${showDetails ? '' : styles.compact}`}
                 >
-                  <Checkbox
-                    label={
-                      item.quantity
-                        ? `${item.quantity} ${item.unit} ${item.name}`
-                        : item.name
-                    }
-                    checked={item.purchased}
-                    alignItems="start"
-                    disabled={readOnly}
-                    onChange={(e) => handleTogglePurchased(item, e)}
-                  />
+                  <div className={styles.main}>
+                    <Checkbox
+                      label={
+                        item.quantity
+                          ? `${item.quantity} ${item.unit} ${item.name}`
+                          : item.name
+                      }
+                      checked={item.purchased}
+                      alignItems="start"
+                      disabled={readOnly}
+                      onChange={(e) => handleTogglePurchased(item, e)}
+                    />
+                    <ShoppingListNote
+                      itemName={item.name}
+                      note={item.note}
+                      isEditing={editingNoteKey === item.groupKey}
+                      readOnly={readOnly}
+                      onEdit={() => setEditingNoteKey(item.groupKey)}
+                      onSave={(note) => handleSaveNote(item, note)}
+                      onClose={() => setEditingNoteKey(null)}
+                    />
+                  </div>
                   {showDetails && (
                     <ul className={styles.lines}>
                       {item.lines.map((line, index) => (
@@ -133,14 +174,24 @@ export default function CombinedShoppingList({
                     </ul>
                   )}
                   {!readOnly && (
-                    <Button
-                      aria-label={`Remove ${item.name}`}
-                      variant="secondary"
-                      iconOnly
-                      onClick={() => handleRemove(item)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <div className={styles.actions}>
+                      <Button
+                        aria-label={`${item.note ? 'Edit' : 'Add'} Note for ${item.name}`}
+                        variant="secondary"
+                        iconOnly
+                        onClick={() => setEditingNoteKey(item.groupKey)}
+                      >
+                        <NotebookPen />
+                      </Button>
+                      <Button
+                        aria-label={`Remove ${item.name}`}
+                        variant="secondary"
+                        iconOnly
+                        onClick={() => handleRemove(item)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
                   )}
                 </li>
               ))}

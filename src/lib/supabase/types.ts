@@ -299,6 +299,7 @@ export type Database = {
           created_at: string;
           id: string;
           name: string;
+          note: string | null;
           normalized_ingredient_id: number | null;
           purchased: boolean;
           quantity: string | null;
@@ -310,6 +311,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           name: string;
+          note?: string | null;
           normalized_ingredient_id?: number | null;
           purchased?: boolean;
           quantity?: string | null;
@@ -321,6 +323,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           name?: string;
+          note?: string | null;
           normalized_ingredient_id?: number | null;
           purchased?: boolean;
           quantity?: string | null;

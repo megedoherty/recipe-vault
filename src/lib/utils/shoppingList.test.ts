@@ -1,6 +1,8 @@
+import { SHOPPING_LIST_NOTE_MAX_LENGTH } from '@/constants';
 import { ShoppingListItem } from '@/types';
 
 import {
+  combinedGroupKey,
   combineGrams,
   combineNonGramsQuantity,
   convertToCupsViaDensity,
@@ -243,6 +245,7 @@ function makeItem(overrides: Partial<ShoppingListItem>): ShoppingListItem {
     normalizedIngredientName: null,
     category: 'Dairy',
     purchased: false,
+    note: null,
     createdAt: null,
     ...overrides,
   };
@@ -283,6 +286,61 @@ describe('groupCombined', () => {
     expect(combined).toHaveLength(2);
     const saltGroup = combined.find((group) => group.groupKey.includes('salt'));
     expect(saltGroup?.sourceItemIds.sort()).toEqual(['a', 'b']);
+  });
+
+  test('note is null when no source item has one', () => {
+    const items = [makeItem({ id: 'a' }), makeItem({ id: 'b' })];
+    expect(groupCombined(items)[0].note).toBeNull();
+  });
+
+  test('note is shown when only some source items carry it', () => {
+    const items = [
+      makeItem({ id: 'a', note: 'have some at home' }),
+      makeItem({ id: 'b', note: null }),
+    ];
+    expect(groupCombined(items)[0].note).toBe('have some at home');
+  });
+
+  test('note survives removing the row that carried it when others have it', () => {
+    const items = [
+      makeItem({ id: 'a', note: 'Kewpie' }),
+      makeItem({ id: 'b', note: 'Kewpie' }),
+    ];
+    expect(groupCombined(items.slice(1))[0].note).toBe('Kewpie');
+  });
+
+  test('identical notes collapse and different notes are each shown once', () => {
+    const same = [
+      makeItem({ id: 'a', note: 'Kewpie' }),
+      makeItem({ id: 'b', note: ' Kewpie ' }),
+    ];
+    expect(groupCombined(same)[0].note).toBe('Kewpie');
+
+    const different = [
+      makeItem({ id: 'a', note: 'Kewpie' }),
+      makeItem({ id: 'b', note: 'low sodium' }),
+    ];
+    expect(groupCombined(different)[0].note).toBe('Kewpie; low sodium');
+  });
+
+  test('combined notes are capped at the note length limit', () => {
+    const items = [
+      makeItem({ id: 'a', note: 'a'.repeat(150) }),
+      makeItem({ id: 'b', note: 'b'.repeat(150) }),
+    ];
+    expect(groupCombined(items)[0].note).toHaveLength(
+      SHOPPING_LIST_NOTE_MAX_LENGTH,
+    );
+  });
+
+  test('notes stay on their own combined line', () => {
+    const items = [
+      makeItem({ id: 'a', normalizedIngredientId: 1, note: 'Kewpie' }),
+      makeItem({ id: 'b', normalizedIngredientId: 2, note: null }),
+    ];
+    const combined = groupCombined(items);
+    expect(combined.find((g) => g.groupKey === '1')?.note).toBe('Kewpie');
+    expect(combined.find((g) => g.groupKey === '2')?.note).toBeNull();
   });
 
   test('purchased is true only when every source item is purchased', () => {
@@ -771,5 +829,17 @@ describe('groupByRecipe', () => {
     ]);
     expect(groups[0].items.map((item) => item.id)).toEqual(['a', 'b']);
     expect(groups.every((group) => group.recipeId === null)).toBe(true);
+  });
+});
+
+describe('combinedGroupKey', () => {
+  test('uses the normalized ingredient id when there is one', () => {
+    expect(combinedGroupKey(7, 'Flour')).toBe('7');
+  });
+
+  test('falls back to the lowercased, trimmed name', () => {
+    expect(combinedGroupKey(null, '  Smoked Paprika ')).toBe(
+      'name:smoked paprika',
+    );
   });
 });

@@ -18,6 +18,11 @@ jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
   setPurchased: jest.fn(),
+  setShoppingListNote: jest.fn(),
+}));
+
+jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
+  useToast: () => ({ showToast: jest.fn(), dismissToast: jest.fn() }),
 }));
 
 jest.mock('@/lib/actions/shoppingListShare', () => ({

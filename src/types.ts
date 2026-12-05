@@ -222,6 +222,8 @@ export interface ShoppingListItemDb {
   quantity: string | null;
   normalized_ingredient_id: number | null;
   purchased: boolean;
+  // Absent from shared-list RPC output created before notes existed
+  note?: string | null;
   // Absent from the shared-list RPC, which doesn't return it
   created_at?: string;
   ingredient: { name: string; category: string } | null;
@@ -238,6 +240,7 @@ export interface ShoppingListItem {
   normalizedIngredientName: string | null;
   category: string;
   purchased: boolean;
+  note: string | null;
   // Rows from one add share this timestamp. Null on shared lists.
   createdAt: string | null;
 }
@@ -261,6 +264,8 @@ export interface CombinedShoppingListItem {
   quantity: number | null;
   unit: string | null;
   purchased: boolean;
+  // Note shared by the rows in this line (saved on every row; see groupCombined)
+  note: string | null;
   sourceItemIds: string[];
   lines: string[];
 }

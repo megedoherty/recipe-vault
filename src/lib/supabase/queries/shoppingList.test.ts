@@ -18,6 +18,7 @@ const row = {
   quantity: '1 cup',
   normalized_ingredient_id: 10,
   purchased: false,
+  note: 'Kewpie',
   ingredient: { name: 'All-purpose flour', category: 'Flours & Starches' },
 };
 
@@ -52,9 +53,13 @@ describe('getShoppingListItems', () => {
         recipeId: 'r1',
         normalizedIngredientName: 'All-purpose flour',
         category: 'Flours & Starches',
+        note: 'Kewpie',
       }),
     ]);
     const builder = supabase.builders.shopping_list_item[0];
+    expect(builder.select).toHaveBeenCalledWith(
+      expect.stringContaining('purchased, note, created_at'),
+    );
     expect(builder.eq).toHaveBeenCalledWith('user_id', 'u1');
     expect(builder.order).toHaveBeenNthCalledWith(1, 'created_at', {
       ascending: true,
