@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ComponentProps, useState } from 'react';
 
 import {
   removeFromShoppingList,
@@ -7,7 +8,7 @@ import {
 } from '@/lib/actions/shoppingList';
 import { CombinedShoppingListItem } from '@/types';
 
-import CombinedShoppingList from './CombinedShoppingList';
+import CombinedShoppingListBase from './CombinedShoppingList';
 
 jest.mock('@/lib/actions/shoppingList', () => ({
   removeFromShoppingList: jest.fn(),
@@ -49,6 +50,29 @@ const items: CombinedShoppingListItem[] = [
     lines: ['1 cup flour (Recipe A)'],
   },
 ];
+
+// The toggles' state lives in ShoppingListView; hold it here so they work.
+type ToggleProps =
+  | 'showDetails'
+  | 'onToggleDetails'
+  | 'hidePurchased'
+  | 'onToggleHidePurchased';
+
+function CombinedShoppingList(
+  props: Omit<ComponentProps<typeof CombinedShoppingListBase>, ToggleProps>,
+) {
+  const [showDetails, setShowDetails] = useState(true);
+  const [hidePurchased, setHidePurchased] = useState(false);
+  return (
+    <CombinedShoppingListBase
+      {...props}
+      showDetails={showDetails}
+      onToggleDetails={() => setShowDetails((v) => !v)}
+      hidePurchased={hidePurchased}
+      onToggleHidePurchased={() => setHidePurchased((v) => !v)}
+    />
+  );
+}
 
 const defaultProps = {
   items,

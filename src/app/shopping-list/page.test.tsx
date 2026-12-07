@@ -11,6 +11,9 @@ import {
 import ShoppingListPage, { metadata } from './page';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
+jest.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 jest.mock('@/lib/supabase/queries/ingredients');
 jest.mock('@/lib/supabase/queries/shoppingList');
 jest.mock('@/lib/actions/shoppingList', () => ({

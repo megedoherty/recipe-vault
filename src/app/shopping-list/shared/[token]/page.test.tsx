@@ -12,6 +12,7 @@ import SharedShoppingListPage, { dynamic, metadata } from './page';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 jest.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),

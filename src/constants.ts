@@ -37,6 +37,8 @@ export const isSortOption = (value: unknown): value is SortOption => {
 export const PAGE_SIZE = 24 as const;
 
 export const PREFER_GRAMS_COOKIE = 'prefer-grams';
+export const SHOW_DETAILS_COOKIE = 'show-details';
+export const HIDE_PURCHASED_COOKIE = 'hide-purchased';
 
 // Keep in sync with the shopping_list_item_note_length check constraint.
 export const SHOPPING_LIST_NOTE_MAX_LENGTH = 200;

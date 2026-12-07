@@ -8,10 +8,26 @@ interface TabsProps {
   label: string;
   tabs: readonly { id: string; label: string; content: ReactNode }[];
   defaultTabId?: string;
+  // Controlled mode: the parent owns the selection (e.g. via a URL param)
+  selectedTabId?: string;
+  onTabChange?: (tabId: string) => void;
 }
 
-export default function Tabs({ label, tabs, defaultTabId }: TabsProps) {
-  const [selectedId, setSelectedId] = useState(defaultTabId ?? tabs[0].id);
+export default function Tabs({
+  label,
+  tabs,
+  defaultTabId,
+  selectedTabId,
+  onTabChange,
+}: TabsProps) {
+  const [internalId, setInternalId] = useState(defaultTabId ?? tabs[0].id);
+  const selectedId = selectedTabId ?? internalId;
+  const setSelectedId = (tabId: string) => {
+    if (selectedTabId === undefined) {
+      setInternalId(tabId);
+    }
+    onTabChange?.(tabId);
+  };
   const active = tabs.find((tab) => tab.id === selectedId) ?? tabs[0];
   const id = useId();
   const getTabId = (tabId: string) => `${id}-tab-${tabId}`;

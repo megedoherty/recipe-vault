@@ -1,10 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useOptimistic, useState } from 'react';
 
 import Tabs from '@/components/atoms/Tabs/Tabs';
-import { setPreferGramsCookie } from '@/lib/utils/preferences';
+import {
+  setHidePurchasedCookie,
+  setPreferGramsCookie,
+  setShowDetailsCookie,
+} from '@/lib/utils/preferences';
 import { groupByRecipe, groupCombined } from '@/lib/utils/shoppingList';
 import { IngredientForRecipeEdit, ShoppingListItem } from '@/types';
 
@@ -18,6 +23,8 @@ import styles from './ShoppingListView.module.css';
 interface ShoppingListViewProps {
   items: ShoppingListItem[];
   initialPreferGrams: boolean;
+  initialShowDetails?: boolean;
+  initialHidePurchased?: boolean;
   // Master ingredients for matching lines in a custom list
   ingredientOptions?: IngredientForRecipeEdit[];
   // The owner's current share token (null if not sharing)
@@ -27,6 +34,10 @@ interface ShoppingListViewProps {
   // With readOnly: the viewer owns this list (they opened their own share link)
   isOwner?: boolean;
 }
+
+const VIEW_PARAM = 'view';
+const [COMBINED_TAB, BY_RECIPE_TAB] = ['combined', 'byRecipe'] as const;
+const TAB_IDS: readonly string[] = [COMBINED_TAB, BY_RECIPE_TAB];
 
 export type OptimisticShoppingListAction =
   | { type: 'setPurchased'; itemIds: string[]; purchased: boolean }
@@ -61,12 +72,26 @@ function shoppingListReducer(
 export default function ShoppingListView({
   items,
   initialPreferGrams,
+  initialShowDetails = true,
+  initialHidePurchased = false,
   ingredientOptions = [],
   shareToken = null,
   readOnly = false,
   isOwner = false,
 }: ShoppingListViewProps) {
   const [preferGrams, setPreferGrams] = useState(initialPreferGrams);
+  const [showDetails, setShowDetails] = useState(initialShowDetails);
+  const [hidePurchased, setHidePurchased] = useState(initialHidePurchased);
+  const searchParams = useSearchParams();
+  const viewParam = searchParams.get(VIEW_PARAM) ?? '';
+  const tabFromUrl = TAB_IDS.includes(viewParam) ? viewParam : COMBINED_TAB;
+  const [selectedTabId, setSelectedTabId] = useState<string>(tabFromUrl);
+  // Follow later URL changes (nav links, back/forward) while staying mounted
+  const [prevTabFromUrl, setPrevTabFromUrl] = useState(tabFromUrl);
+  if (tabFromUrl !== prevTabFromUrl) {
+    setPrevTabFromUrl(tabFromUrl);
+    setSelectedTabId(tabFromUrl);
+  }
   const [optimisticItems, dispatchOptimistic] = useOptimistic(
     items,
     shoppingListReducer,
@@ -78,6 +103,40 @@ export default function ShoppingListView({
       setPreferGramsCookie(next);
       return next;
     });
+  };
+
+  const handleToggleDetails = () => {
+    setShowDetails((prev) => {
+      const next = !prev;
+      setShowDetailsCookie(next);
+      return next;
+    });
+  };
+
+  const handleToggleHidePurchased = () => {
+    setHidePurchased((prev) => {
+      const next = !prev;
+      setHidePurchasedCookie(next);
+      return next;
+    });
+  };
+
+  // Keep the tab in the URL so back/forward return to it. Replace rather than
+  // push so switching tabs doesn't add history entries.
+  const handleTabChange = (tabId: string) => {
+    setSelectedTabId(tabId);
+    const params = new URLSearchParams(window.location.search);
+    if (tabId === COMBINED_TAB) {
+      params.delete(VIEW_PARAM);
+    } else {
+      params.set(VIEW_PARAM, tabId);
+    }
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}`,
+    );
   };
 
   const combined = groupCombined(optimisticItems, preferGrams);
@@ -116,9 +175,11 @@ export default function ShoppingListView({
       )}
       <Tabs
         label="Shopping list view"
+        selectedTabId={selectedTabId}
+        onTabChange={handleTabChange}
         tabs={[
           {
-            id: 'combined',
+            id: COMBINED_TAB,
             label: 'Combined',
             content: (
               <CombinedShoppingList
@@ -126,12 +187,16 @@ export default function ShoppingListView({
                 onOptimisticUpdate={dispatchOptimistic}
                 preferGrams={preferGrams}
                 onToggleUnits={handleToggleUnits}
+                showDetails={showDetails}
+                onToggleDetails={handleToggleDetails}
+                hidePurchased={hidePurchased}
+                onToggleHidePurchased={handleToggleHidePurchased}
                 readOnly={readOnly}
               />
             ),
           },
           {
-            id: 'byRecipe',
+            id: BY_RECIPE_TAB,
             label: 'By Recipe',
             content: (
               <RecipeGroupedShoppingList

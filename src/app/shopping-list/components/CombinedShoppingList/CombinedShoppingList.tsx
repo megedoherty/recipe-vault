@@ -24,6 +24,10 @@ interface CombinedShoppingListProps {
   onOptimisticUpdate: (action: OptimisticShoppingListAction) => void;
   preferGrams: boolean;
   onToggleUnits: () => void;
+  showDetails: boolean;
+  onToggleDetails: () => void;
+  hidePurchased: boolean;
+  onToggleHidePurchased: () => void;
   // Viewing someone else's shared list: no checking off or removing
   readOnly?: boolean;
 }
@@ -33,10 +37,12 @@ export default function CombinedShoppingList({
   onOptimisticUpdate,
   preferGrams,
   onToggleUnits,
+  showDetails,
+  onToggleDetails,
+  hidePurchased,
+  onToggleHidePurchased,
   readOnly = false,
 }: CombinedShoppingListProps) {
-  const [showDetails, setShowDetails] = useState(true);
-  const [hidePurchased, setHidePurchased] = useState(false);
   // groupKey of the line whose note is being edited (one at a time)
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -117,12 +123,12 @@ export default function CombinedShoppingList({
         <Switch
           label="Details"
           checked={showDetails}
-          onChange={() => setShowDetails((v) => !v)}
+          onChange={onToggleDetails}
         />
         <Switch
           label="Hide checked"
           checked={hidePurchased}
-          onChange={() => setHidePurchased((v) => !v)}
+          onChange={onToggleHidePurchased}
         />
       </div>
       {visibleItems.length === 0 && (

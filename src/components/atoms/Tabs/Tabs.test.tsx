@@ -122,4 +122,59 @@ describe('Tabs', () => {
 
     expect(screen.getByText('from B')).toBeInTheDocument();
   });
+
+  describe('controlled mode', () => {
+    it('shows selectedTabId and ignores defaultTabId', () => {
+      render(
+        <Tabs
+          label="Test tabs"
+          tabs={tabs}
+          defaultTabId="a"
+          selectedTabId="c"
+        />,
+      );
+
+      expect(screen.getByRole('tab', { name: 'Gamma' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByText('Gamma content')).toBeInTheDocument();
+    });
+
+    it('calls onTabChange on click and keyboard, without changing selection itself', () => {
+      const onTabChange = jest.fn();
+      render(
+        <Tabs
+          label="Test tabs"
+          tabs={tabs}
+          selectedTabId="a"
+          onTabChange={onTabChange}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Beta' }));
+      expect(onTabChange).toHaveBeenLastCalledWith('b');
+      expect(screen.getByText('Alpha content')).toBeInTheDocument();
+
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Alpha' }), {
+        key: 'End',
+      });
+      expect(onTabChange).toHaveBeenLastCalledWith('c');
+    });
+
+    it('follows the parent when selectedTabId changes', () => {
+      const { rerender } = render(
+        <Tabs label="Test tabs" tabs={tabs} selectedTabId="a" />,
+      );
+      rerender(<Tabs label="Test tabs" tabs={tabs} selectedTabId="b" />);
+
+      expect(screen.getByText('Beta content')).toBeInTheDocument();
+    });
+
+    it('falls back to the first tab for an unknown selectedTabId', () => {
+      render(<Tabs label="Test tabs" tabs={tabs} selectedTabId="nope" />);
+
+      expect(screen.getByText('Alpha content')).toBeInTheDocument();
+    });
+  });
 });

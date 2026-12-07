@@ -5,6 +5,10 @@ import { ShoppingListItem } from '@/types';
 
 import ShoppingListView from './ShoppingListView';
 
+jest.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
@@ -57,6 +61,13 @@ const defaultProps = {
 };
 
 describe('ShoppingListView', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    ['show-details', 'hide-purchased', 'prefer-grams'].forEach((name) => {
+      document.cookie = `${name}=; path=/; max-age=0`;
+    });
+  });
+
   it('should render the Clear List button', () => {
     render(<ShoppingListView {...defaultProps} />);
     expect(
@@ -150,6 +161,66 @@ describe('ShoppingListView', () => {
 
     render(<ShoppingListView {...defaultProps} initialPreferGrams={true} />);
     expect(screen.getByRole('switch', { name: 'Grams' })).toBeChecked();
+  });
+
+  it('should use initial props and save cookies for the Details and Hide checked toggles', () => {
+    render(
+      <ShoppingListView
+        {...defaultProps}
+        initialShowDetails={false}
+        initialHidePurchased={true}
+      />,
+    );
+    const details = screen.getByRole('switch', { name: 'Details' });
+    const hideChecked = screen.getByRole('switch', { name: 'Hide checked' });
+    expect(details).not.toBeChecked();
+    expect(hideChecked).toBeChecked();
+
+    fireEvent.click(details);
+    fireEvent.click(hideChecked);
+    expect(document.cookie).toContain('show-details=true');
+    expect(document.cookie).toContain('hide-purchased=false');
+  });
+
+  it('should keep toggle state when switching tabs', () => {
+    render(<ShoppingListView {...defaultProps} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Hide checked' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'By Recipe' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Combined' }));
+    expect(screen.getByRole('switch', { name: 'Hide checked' })).toBeChecked();
+  });
+
+  it('should write the selected tab to the URL and open the tab from it', () => {
+    window.history.replaceState(null, '', '/shopping-list');
+    const { unmount } = render(<ShoppingListView {...defaultProps} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'By Recipe' }));
+    expect(window.location.search).toBe('?view=byRecipe');
+    unmount();
+
+    render(<ShoppingListView {...defaultProps} />);
+    expect(screen.getByRole('tab', { name: 'By Recipe' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Combined' }));
+    expect(window.location.search).toBe('');
+  });
+
+  it('should follow URL changes while mounted', () => {
+    window.history.replaceState(null, '', '/shopping-list?view=byRecipe');
+    const { rerender } = render(<ShoppingListView {...defaultProps} />);
+    expect(screen.getByRole('tab', { name: 'By Recipe' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    window.history.replaceState(null, '', '/shopping-list');
+    rerender(<ShoppingListView {...defaultProps} />);
+    expect(screen.getByRole('tab', { name: 'Combined' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('should render the Share button for the owner', () => {
