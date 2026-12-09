@@ -14,7 +14,11 @@ import {
   MATH_UNIT_2,
   METRIC_QUANTITY_1,
   METRIC_QUANTITY_2,
+  METRIC_UNIT,
   numberRegex,
+  OUNCES_AT_START_AMOUNT,
+  OUNCES_AT_START_AMOUNT_MAX,
+  ouncesAtStartRegex,
   ouncesOrGramsInParenthesesRegex,
   quantityAndUnitRegex,
   SIMPLE_QUANTITY,
@@ -264,13 +268,29 @@ const GRAMS_PER_CUP: Record<number, number> = {
   214: 112, // Cornstarch
 };
 
-/** Extract a gram amount already embedded in a quantity string (e.g. "1 cup (120 g)", "340 g"). */
-function extractGrams(quantity: string | null): number | null {
+const GRAMS_PER_OUNCE = 28.3495;
+
+/**
+ * Extract a gram amount from a quantity string, e.g. "1 cup (120 g)", "340 g",
+ * "(14 oz)" or a leading "14 ounces" / "10-12 ounces" (upper bound). Ounces are
+ * converted to grams. Leading ounces only count when includeLeadingOunces is
+ * set, so users who prefer cups aren't shown grams for ounce-only quantities.
+ */
+function extractGrams(
+  quantity: string | null,
+  includeLeadingOunces: boolean,
+): number | null {
   const parenMatch = quantity?.match(ouncesOrGramsInParenthesesRegex);
   if (parenMatch) {
-    return Number(
+    const amount = Number(
       parenMatch[METRIC_QUANTITY_2] || parenMatch[METRIC_QUANTITY_1],
     );
+    const perUnit = /^(ounce|oz)$/.test(parenMatch[METRIC_UNIT])
+      ? Math.round(amount * GRAMS_PER_OUNCE)
+      : amount;
+    // "2 (14 ounce) cans": the parenthetical is per item, so scale by the count
+    const countMatch = quantity?.match(/^\s*(\d+(?:\.\d+)?)\s*\(/);
+    return countMatch ? Math.round(perUnit * Number(countMatch[1])) : perUnit;
   }
   const rangeMatch = quantity?.match(gramsWithOptionalRangeRegex);
   if (rangeMatch) {
@@ -278,12 +298,23 @@ function extractGrams(quantity: string | null): number | null {
       rangeMatch[METRIC_QUANTITY_2] || rangeMatch[METRIC_QUANTITY_1],
     );
   }
+  const ouncesMatch = includeLeadingOunces
+    ? quantity?.match(ouncesAtStartRegex)
+    : null;
+  if (ouncesMatch) {
+    const ounces = numericQuantity(
+      ouncesMatch[OUNCES_AT_START_AMOUNT_MAX] ||
+        ouncesMatch[OUNCES_AT_START_AMOUNT],
+    );
+    if (!Number.isNaN(ounces)) return Math.round(ounces * GRAMS_PER_OUNCE);
+  }
   return null;
 }
 
 // Combine ingredients with the same normalized ingredient id
 export function combineGrams(
   ingredients: QuantityLike[] | undefined,
+  includeLeadingOunces: boolean = true,
 ): number | null {
   // Safety check
   if (!ingredients || ingredients.length === 0) {
@@ -296,7 +327,7 @@ export function combineGrams(
 
   // See if each of the ingredients has a quantity that includes grams (in parentheses or plain "340 - 453 g")
   const grams = ingredients.map((ingredient) =>
-    extractGrams(ingredient.quantity),
+    extractGrams(ingredient.quantity, includeLeadingOunces),
   );
 
   if (grams.every((gram) => gram !== null)) {
@@ -388,7 +419,7 @@ export function convertToGramsViaDensity(
   }
 
   const grams = ingredients.map((ingredient) => {
-    const extracted = extractGrams(ingredient.quantity);
+    const extracted = extractGrams(ingredient.quantity, true);
     if (extracted !== null) {
       return extracted;
     }
@@ -441,7 +472,7 @@ export function convertToCupsViaDensity(
       return parsedCups;
     }
 
-    const grams = extractGrams(ingredient.quantity);
+    const grams = extractGrams(ingredient.quantity, true);
     return grams !== null ? grams / gramsPerCup : null;
   });
 
@@ -471,7 +502,7 @@ export function resolveCombinedQuantity(
   groupItems: QuantityLike[],
   preferGrams: boolean,
 ): [number | null, string | null] {
-  const gramsQuantity = combineGrams(groupItems);
+  const gramsQuantity = combineGrams(groupItems, preferGrams);
   const [nonGramsQuantity, unit] = combineNonGramsQuantity(groupItems) ?? [
     null,
     null,

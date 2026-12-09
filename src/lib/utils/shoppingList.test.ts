@@ -11,6 +11,7 @@ import {
   getTablespoonsFromButterLine,
   groupByRecipe,
   groupCombined,
+  resolveCombinedQuantity,
 } from './shoppingList';
 
 describe('combineGrams', () => {
@@ -22,12 +23,54 @@ describe('combineGrams', () => {
     expect(combineGrams(ingredients)).toBe(240);
   });
 
+  test('multiplies a per-item parenthetical amount by the leading count', () => {
+    expect(
+      combineGrams([
+        { quantity: '2 (14 ounce) cans', normalizedIngredientId: 1 },
+        { quantity: '1 (14 ounce) can', normalizedIngredientId: 1 },
+      ]),
+    ).toBe(397 * 2 + 397);
+  });
+
   test('combines grams from plain gram ranges', () => {
     const ingredients = [
       { quantity: '340 g', normalizedIngredientId: 1 },
       { quantity: '453 g', normalizedIngredientId: 1 },
     ];
     expect(combineGrams(ingredients)).toBe(793);
+  });
+
+  test('converts ounces to grams, with or without parentheses', () => {
+    expect(
+      combineGrams([
+        { quantity: '14 ounces', normalizedIngredientId: 1 },
+        { quantity: '1 cup (4 oz)', normalizedIngredientId: 1 },
+      ]),
+    ).toBe(397 + 113);
+  });
+
+  test('uses the upper bound of a leading ounce range', () => {
+    expect(
+      combineGrams([{ quantity: '10-12 ounces', normalizedIngredientId: 1 }]),
+    ).toBe(340);
+  });
+
+  test('ignores leading ounces when includeLeadingOunces is false', () => {
+    expect(
+      combineGrams(
+        [{ quantity: '14 ounces', normalizedIngredientId: 1 }],
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  test('combines grams and ounces across recipes', () => {
+    const ingredients = [
+      { quantity: '¾ cup (128 g)', normalizedIngredientId: 1 },
+      { quantity: '2 ⅔ cups (454 g)', normalizedIngredientId: 1 },
+      { quantity: '14 ounces', normalizedIngredientId: 1 },
+    ];
+    expect(combineGrams(ingredients)).toBe(128 + 454 + 397);
   });
 
   test('returns null when any quantity has no gram amount', () => {
@@ -841,5 +884,20 @@ describe('combinedGroupKey', () => {
     expect(combinedGroupKey(null, '  Smoked Paprika ')).toBe(
       'name:smoked paprika',
     );
+  });
+});
+
+describe('resolveCombinedQuantity with leading ounces', () => {
+  const items = [
+    { quantity: '14 ounces', normalizedIngredientId: 1 },
+    { quantity: '14 ounces', normalizedIngredientId: 1 },
+  ];
+
+  test('converts to grams when grams are preferred', () => {
+    expect(resolveCombinedQuantity(items, true)).toEqual([794, 'g']);
+  });
+
+  test('does not convert ounces to grams when cups are preferred', () => {
+    expect(resolveCombinedQuantity(items, false)[1]).not.toBe('g');
   });
 });

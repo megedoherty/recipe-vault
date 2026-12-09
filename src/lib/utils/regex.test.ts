@@ -114,6 +114,15 @@ describe('simple regexes', () => {
   });
 
   describe('ouncesOrGramsInParenthesesRegex', () => {
+    it('does not treat the slash in a fraction as an opener', () => {
+      expect(
+        '1/2 ounce yeast'.match(ouncesOrGramsInParenthesesRegex),
+      ).toBeNull();
+      expect(
+        '1 1/2 oz butter'.match(ouncesOrGramsInParenthesesRegex),
+      ).toBeNull();
+    });
+
     test('should match ounces or grams in parentheses of various formats', () => {
       expect(
         '1 cup (10 oz) flour'.match(ouncesOrGramsInParenthesesRegex)?.[0],

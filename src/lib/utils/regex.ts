@@ -77,11 +77,22 @@ export const ingredientWithOrOptions = /(.*)\sor\s(.*)/i;
 // example: (1 ounce), (10 - 12 oz), [1 gram], (10 g), / 120 grams
 // result: [ "(140 grams)", "140", undefined, "gram" ]
 // result: [ "(100 - 200 grams)", "100", "200", "gram" ]
+// A slash right after a digit is a fraction (1/2 ounce), not an opener.
 export const ouncesOrGramsInParenthesesRegex =
-  /(?:\(|\[|\/ ?)(?:(\d+(?:\.\d+)?)(?: ?- ?(\d+(?:\.\d+)?))?) ?(ounce|oz|gram|g|ml|milliliter)s?(?:\)|\])?/;
+  /(?:\(|\[|(?<!\d ?)\/ ?)(?:(\d+(?:\.\d+)?)(?: ?- ?(\d+(?:\.\d+)?))?) ?(ounce|oz|gram|g|ml|milliliter)s?(?:\)|\])?/;
 export const METRIC_QUANTITY_1 = 1;
 export const METRIC_QUANTITY_2 = 2;
 export const METRIC_UNIT = 3;
+
+// example: 14 ounces, 14 oz., 14-ounce, ½ oz (ounces at the start, no grams given)
+// result: "14 ounces semisweet chocolate" -> $1 = "14"
+// result: "10-12 ounces chocolate" -> $1 = "10", $2 = "12"
+export const ouncesAtStartRegex = new RegExp(
+  `^\\s*${numberRegex.source}(?:\\s?(?:-|–|to)\\s?${numberRegex.source})?[ -]?(?:ounce|oz)s?\\.?(?!\\w)`,
+  'i',
+);
+export const OUNCES_AT_START_AMOUNT = 1;
+export const OUNCES_AT_START_AMOUNT_MAX = 2;
 
 // example: 340 - 453 g, 120 g (grams not in parentheses/brackets)
 // result: [ "340 - 453 g", "340", "453" ]
