@@ -92,6 +92,9 @@ export function createSupabaseMock({
       getUser: jest.fn().mockResolvedValue({ data: { user } }),
       signUp: jest.fn(),
       signInWithPassword: jest.fn(),
+      signOut: jest.fn(),
+      resetPasswordForEmail: jest.fn(),
+      updateUser: jest.fn(),
     },
     storage: storage ?? { from: jest.fn() },
   };

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { signOut } from '@/lib/actions/auth';
 import { getUser, isAdmin } from '@/lib/supabase/queries/user';
 
 import styles from './Navbar.module.css';
@@ -128,6 +129,18 @@ export default async function Navbar() {
                 isUserAdmin={isUserAdmin}
               />
             ))}
+            {isLoggedIn && (
+              <li className={styles.item}>
+                <form action={signOut}>
+                  <button
+                    type="submit"
+                    className={`${styles.link} ${styles.logOut}`}
+                  >
+                    Log Out
+                  </button>
+                </form>
+              </li>
+            )}
           </ul>
         </li>
       </ul>

@@ -1,5 +1,6 @@
 import Button from '@/components/atoms/Button/Button';
 import Input from '@/components/atoms/Input/Input';
+import Link from '@/components/atoms/Link/Link';
 import { signIn } from '@/lib/actions/auth';
 
 import styles from './page.module.css';
@@ -29,6 +30,7 @@ export default function LoginPage() {
         />
         <Button type="submit">Submit</Button>
       </form>
+      <Link href="/auth/forgot-password">Forgot Password?</Link>
     </div>
   );
 }

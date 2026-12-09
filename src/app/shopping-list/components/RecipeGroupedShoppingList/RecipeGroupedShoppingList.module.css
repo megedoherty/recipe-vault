@@ -41,17 +41,6 @@
   text-decoration: line-through;
 }
 
-.recipeLink {
-  color: var(--link);
-}
-
-.recipeLink:hover,
-.recipeLink:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 2px;
-}
-
 .addedBadge {
   padding: 0.125rem 0.5rem;
   border: 1px solid currentcolor;

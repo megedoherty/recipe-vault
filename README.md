@@ -65,7 +65,7 @@ This creates the tables (`recipe`, `recipe_ingredient`, `ingredient`, `recipe_eq
 Migrations do **not** cover these, so set them up by hand in the dashboard:
 
 - **Storage bucket:** create `recipe-images` (public), which holds imported recipe images. The bucket itself isn't created by migrations, but its access policies are: anyone can view images, any signed-in user can upload, and only the uploader or an admin can replace or delete an image.
-- **Auth:** email/password enabled, with `<your-site>/auth/confirm` added as a redirect URL
+- **Auth:** email/password enabled, with `<your-site>/auth/confirm` added as a redirect URL. Also paste `supabase/templates/recovery.html` into Authentication → Email Templates → Reset Password (hosted projects don't read it from the repo)
 - **Admin user:** set `app_metadata.role` to `admin` on your user (Authentication → Users) to use `/manage`
 
 #### Changing the database

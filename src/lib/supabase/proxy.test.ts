@@ -25,9 +25,11 @@ describe('updateSession', () => {
     });
 
     it.each([
-      '/recipes/1',
+      '/recipes/add',
+      '/recipes/1/edit',
       '/shopping-list',
       '/shopping-list/sharedlists',
+      '/login',
       '/loginish',
       '/authors',
     ])('redirects %s to /auth/login', async (path) => {
@@ -40,11 +42,14 @@ describe('updateSession', () => {
 
     it.each([
       '/',
-      '/login',
-      '/login/',
+      '/recipes/1',
+      '/recipes/1/',
       '/auth',
       '/auth/login',
       '/auth/sign-up',
+      '/auth/forgot-password',
+      '/auth/update-password',
+      '/auth/auth-code-error',
       '/shopping-list/shared/abc123',
     ])('lets %s through', async (path) => {
       const response = await updateSession(request(path));
@@ -54,7 +59,7 @@ describe('updateSession', () => {
 
     it('treats a missing data object as signed out', async () => {
       getClaims.mockResolvedValue({ data: null });
-      const response = await updateSession(request('/recipes/1'));
+      const response = await updateSession(request('/shopping-list'));
       expect(response.status).toBe(307);
     });
   });

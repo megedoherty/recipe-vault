@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useOptimistic, useState } from 'react';
 
+import Link from '@/components/atoms/Link/Link';
 import Tabs from '@/components/atoms/Tabs/Tabs';
 import {
   setHidePurchasedCookie,
@@ -161,9 +161,7 @@ export default function ShoppingListView({
           {isOwner ? (
             <>
               This is the read-only view people with your link see.{' '}
-              <Link href="/shopping-list" className={styles.ownerLink}>
-                Back to Your List
-              </Link>
+              <Link href="/shopping-list">Back to Your List</Link>
             </>
           ) : (
             <>

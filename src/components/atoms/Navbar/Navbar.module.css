@@ -18,6 +18,7 @@
 }
 
 .item {
+  display: flex;
   list-style: none;
 }
 
@@ -42,6 +43,12 @@
   &:active {
     color: var(--accent);
   }
+}
+
+.logOut {
+  /* globals.css makes every button display: flex, which adds block-level
+     height; inline matches how the neighboring links are laid out */
+  display: inline;
 }
 
 .fullLabel {

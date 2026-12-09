@@ -1,0 +1,16 @@
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+
+  &:hover,
+  &:focus-visible {
+    color: color-mix(in srgb, var(--link) 80%, black);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+
+  &:active {
+    color: color-mix(in srgb, var(--link) 65%, black);
+  }
+}

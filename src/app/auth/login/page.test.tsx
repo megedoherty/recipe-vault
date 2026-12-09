@@ -21,4 +21,12 @@ describe('LoginPage', () => {
       'submit',
     );
   });
+
+  it('links to the forgot password page', () => {
+    render(<LoginPage />);
+
+    expect(
+      screen.getByRole('link', { name: 'Forgot Password?' }),
+    ).toHaveAttribute('href', '/auth/forgot-password');
+  });
 });

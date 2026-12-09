@@ -80,8 +80,7 @@ html:has(dialog[open]) {
 }
 
 button {
-  font-size: inherit;
-  font-family: inherit;
+  font: inherit;
   background: none;
   border: none;
   cursor: pointer;

@@ -2,13 +2,18 @@ import { createServerClient } from '@supabase/ssr';
 import { type NextRequest, NextResponse } from 'next/server';
 
 // '/shopping-list/shared' serves read-only shared lists to anyone with the link
-const PUBLIC_PATH_PREFIXES = ['/login', '/auth', '/shopping-list/shared'];
+const PUBLIC_PATH_PREFIXES = ['/auth', '/shopping-list/shared'];
+
+// Recipe detail pages are readable by signed-out visitors ('/recipes/add' and
+// '/recipes/:id/edit' are not).
+const RECIPE_DETAIL_PATH = /^\/recipes\/(?!add\/?$)[^/]+\/?$/;
 
 // Matches whole path segments, so '/auth' and '/auth/login' are public but
 // '/authors' is not.
 function isPublicPath(pathname: string) {
   return (
     pathname === '/' ||
+    RECIPE_DETAIL_PATH.test(pathname) ||
     PUBLIC_PATH_PREFIXES.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     )

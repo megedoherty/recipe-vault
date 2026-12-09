@@ -1,10 +1,10 @@
 'use client';
 
 import { Trash2 } from 'lucide-react';
-import Link from 'next/link';
 import { startTransition } from 'react';
 
 import Button from '@/components/atoms/Button/Button';
+import Link from '@/components/atoms/Link/Link';
 import { removeFromShoppingList } from '@/lib/actions/shoppingList';
 import { CombinedShoppingListItem, ShoppingListByRecipe } from '@/types';
 
@@ -60,10 +60,7 @@ export default function RecipeGroupedShoppingList({
           <div className={styles.groupHeader}>
             <h2 className={styles.groupTitle}>
               {group.recipeId ? (
-                <Link
-                  href={`/recipes/${group.recipeId}`}
-                  className={styles.recipeLink}
-                >
+                <Link href={`/recipes/${group.recipeId}`}>
                   {group.recipeName}
                 </Link>
               ) : (

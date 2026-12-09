@@ -33,6 +33,19 @@ describe('GET /auth/confirm', () => {
     });
   });
 
+  it.each([
+    'https://evil.test/',
+    '//evil.test/path',
+    '/\\evil.test',
+    '/%5Cevil.test',
+  ])('ignores an off-site "next" param (%s)', async (next) => {
+    await expect(
+      GET(
+        request(`?token_hash=abc&type=email&next=${encodeURIComponent(next)}`),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT:/');
+  });
+
   it('redirects to the "next" param after verifying', async () => {
     await expect(
       GET(request('?token_hash=abc&type=email&next=/recipes/add')),

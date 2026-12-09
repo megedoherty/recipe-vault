@@ -5,6 +5,7 @@ import { getUser, isAdmin } from '@/lib/supabase/queries/user';
 
 import Navbar from './Navbar';
 
+jest.mock('@/lib/actions/auth', () => ({ signOut: jest.fn() }));
 jest.mock('@/lib/supabase/queries/user', () => ({
   getUser: jest.fn(),
   isAdmin: jest.fn(),
@@ -56,5 +57,18 @@ describe('Navbar', () => {
       'href',
       '/shopping-list',
     );
+  });
+
+  it('shows a Log Out button only when logged in', async () => {
+    await renderNavbar(true);
+    expect(screen.getByRole('button', { name: 'Log Out' })).toHaveAttribute(
+      'type',
+      'submit',
+    );
+  });
+
+  it('hides the Log Out button when logged out', async () => {
+    await renderNavbar(false);
+    expect(screen.queryByRole('button', { name: 'Log Out' })).toBeNull();
   });
 });
