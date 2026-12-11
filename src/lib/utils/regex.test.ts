@@ -33,27 +33,27 @@ import {
 
 describe('simple regexes', () => {
   describe('numberRegex', () => {
-    test('should match integers', () => {
+    it('should match integers', () => {
       expect('42'.match(numberRegex)?.[0]).toEqual('42');
     });
 
-    test('should match decimals', () => {
+    it('should match decimals', () => {
       expect('1.4'.match(numberRegex)?.[0]).toEqual('1.4');
     });
 
-    test('should match fractions', () => {
+    it('should match fractions', () => {
       expect('½'.match(numberRegex)?.[0]).toEqual('½');
       expect('1 / 2'.match(numberRegex)?.[0]).toEqual('1 / 2');
       expect('1/2'.match(numberRegex)?.[0]).toEqual('1/2');
     });
 
-    test('should match mixed fractions', () => {
+    it('should match mixed fractions', () => {
       expect('2⅔'.match(numberRegex)?.[0]).toEqual('2⅔');
       expect('1 1 / 2'.match(numberRegex)?.[0]).toEqual('1 1 / 2');
       expect('1 1/2'.match(numberRegex)?.[0]).toEqual('1 1/2');
     });
 
-    test('should not match invalid input', () => {
+    it('should not match invalid input', () => {
       expect('1.5/4'.match(numberRangeRegex)).toBeNull();
       expect('1.5.2'.match(numberRangeRegex)).toBeNull();
       expect('1/5/2'.match(numberRangeRegex)).toBeNull();
@@ -61,25 +61,25 @@ describe('simple regexes', () => {
   });
 
   describe('numberRangeRegex', () => {
-    test('should match range with dash symbol', () => {
+    it('should match range with dash symbol', () => {
       expect('10 - 12'.match(numberRangeRegex)?.[0]).toEqual('10 - 12');
     });
 
-    test('should match range with other dash symbol', () => {
+    it('should match range with other dash symbol', () => {
       expect('1.5 – 2'.match(numberRangeRegex)?.[0]).toEqual('1.5 – 2');
     });
 
-    test("should match range with the word 'to'", () => {
+    it("should match range with the word 'to'", () => {
       expect('1/2 to 3/4'.match(numberRangeRegex)?.[0]).toEqual('1/2 to 3/4');
     });
 
-    test('should not match invalid input', () => {
+    it('should not match invalid input', () => {
       expect('1 cup - 2 tablespoons'.match(numberRangeRegex)).toBeNull();
     });
   });
 
   describe('quantityAndUnitRegex', () => {
-    test.each([
+    it.each([
       '1 packet',
       '2 1/2 cups',
       '3.5 grams',
@@ -89,7 +89,7 @@ describe('simple regexes', () => {
       expect(input.match(quantityAndUnitRegex)?.[0]).toEqual(input);
     });
 
-    test.each(['1 kgs', '1.5', 'cup'])(
+    it.each(['1 kgs', '1.5', 'cup'])(
       'should not match simple quantity and unit regex: %s',
       (input: string) => {
         expect(input.match(quantityAndUnitRegex)).toBeNull();
@@ -98,7 +98,7 @@ describe('simple regexes', () => {
   });
 
   describe('ingredientWithOrOptions', () => {
-    test('should match both ingredient with an or', () => {
+    it('should match both ingredient with an or', () => {
       const ingredient1 = 'yogurt';
       const ingredient2 = 'sour cream';
       const input = `${ingredient1} or ${ingredient2}`;
@@ -123,7 +123,7 @@ describe('simple regexes', () => {
       ).toBeNull();
     });
 
-    test('should match ounces or grams in parentheses of various formats', () => {
+    it('should match ounces or grams in parentheses of various formats', () => {
       expect(
         '1 cup (10 oz) flour'.match(ouncesOrGramsInParenthesesRegex)?.[0],
       ).toEqual('(10 oz)');
@@ -141,7 +141,7 @@ describe('simple regexes', () => {
       ).toEqual('(80ml)');
     });
 
-    test('should separate the parts of a match into an array', () => {
+    it('should separate the parts of a match into an array', () => {
       const result = '1 cup flour [120 g]'.match(
         ouncesOrGramsInParenthesesRegex,
       );
@@ -153,7 +153,7 @@ describe('simple regexes', () => {
       expect(result![METRIC_UNIT]).toEqual('g');
     });
 
-    test('should separate the parts of a range match into an array', () => {
+    it('should separate the parts of a range match into an array', () => {
       const result = '1 cup flour [120 - 140 g]'.match(
         ouncesOrGramsInParenthesesRegex,
       );
@@ -169,13 +169,13 @@ describe('simple regexes', () => {
 
 describe('line regexes', () => {
   describe('simpleQuantityAndUnitLineRegex', () => {
-    test('should match simple quantity and unit line: 1 cup flour', () => {
+    it('should match simple quantity and unit line: 1 cup flour', () => {
       expect('1 cup'.match(simpleQuantityAndUnitLineRegex)?.[0]).toEqual(
         '1 cup',
       );
     });
 
-    test('should separate the parts of a match into an array', () => {
+    it('should separate the parts of a match into an array', () => {
       const result = '1 Tbsp'.match(simpleQuantityAndUnitLineRegex);
       expect(result).not.toBeNull();
       expect(result).toHaveLength(3);
@@ -184,7 +184,7 @@ describe('line regexes', () => {
       expect(result![SIMPLE_UNIT]).toEqual('Tbsp');
     });
 
-    test.each(['10 - 12 oz chocolate', '1 cup plus 2 tablespoons sugar'])(
+    it.each(['10 - 12 oz chocolate', '1 cup plus 2 tablespoons sugar'])(
       'should not match other patterns: %s',
       (input: string) => {
         expect(input.match(simpleQuantityAndUnitLineRegex)).toBeNull();
@@ -193,14 +193,14 @@ describe('line regexes', () => {
   });
 
   describe('rangeQuantityAndUnitLineRegex', () => {
-    test.each(['1-2 packets', '2 - 2 1/2 cups', '3 to 4 grams'])(
+    it.each(['1-2 packets', '2 - 2 1/2 cups', '3 to 4 grams'])(
       'should match simple quantity and unit: %s',
       (input: string) => {
         expect(input.match(rangeQuantityAndUnitLineRegex)?.[0]).toEqual(input);
       },
     );
 
-    test('should separate the parts of a match into an array', () => {
+    it('should separate the parts of a match into an array', () => {
       const result = '1 - 2 cups'.match(rangeQuantityAndUnitLineRegex);
       expect(result).not.toBeNull();
       expect(result).toHaveLength(4);
@@ -210,7 +210,7 @@ describe('line regexes', () => {
       expect(result![RANGE_UNIT]).toEqual('cup');
     });
 
-    test.each(['1 cup flour', '1 cup plus 2 tablespoons sugar'])(
+    it.each(['1 cup flour', '1 cup plus 2 tablespoons sugar'])(
       'should not match other patterns: %s',
       (input: string) => {
         expect(input.match(rangeQuantityAndUnitLineRegex)).toBeNull();
@@ -219,7 +219,7 @@ describe('line regexes', () => {
   });
 
   describe('twoQuantitiesAndUnitsWithMathLineRegex', () => {
-    test.each([
+    it.each([
       '1 cup + 1 tablespoon',
       '1/4 cup plus 1 teaspoon',
       '1 cup minus 3 tablespoon',
@@ -229,7 +229,7 @@ describe('line regexes', () => {
       );
     });
 
-    test('should separate the parts of a match into an array', () => {
+    it('should separate the parts of a match into an array', () => {
       const result = '1 cup + 3 tablespoons'.match(
         twoQuantitiesAndUnitsWithMathLineRegex,
       );
@@ -243,7 +243,7 @@ describe('line regexes', () => {
       expect(result![MATH_OPERATOR]).toEqual('+');
     });
 
-    test.each(['1 cup flour', '10 - 12 oz chocolate'])(
+    it.each(['1 cup flour', '10 - 12 oz chocolate'])(
       'should not match other patterns: %s',
       (input: string) => {
         expect(input.match(twoQuantitiesAndUnitsWithMathLineRegex)).toBeNull();
@@ -252,14 +252,14 @@ describe('line regexes', () => {
   });
 
   describe('eggLineRegex', () => {
-    test.each(['1 large egg', '2 egg yolks', '4 small egg whites'])(
+    it.each(['1 large egg', '2 egg yolks', '4 small egg whites'])(
       'should match simple quantity and unit: %s',
       (input: string) => {
         expect(input.match(eggLineRegex)?.[0]).toEqual(input);
       },
     );
 
-    test('should separate the parts of a match into an array', () => {
+    it('should separate the parts of a match into an array', () => {
       const result = '1 large egg'.match(eggLineRegex);
       expect(result).not.toBeNull();
       expect(result).toHaveLength(4);
@@ -279,7 +279,7 @@ describe('line regexes', () => {
   });
 
   describe('anythingInParenthesesRegex', () => {
-    test('should match anything in parentheses', () => {
+    it('should match anything in parentheses', () => {
       const result = '(120g) chocolate'.match(anythingInParenthesesRegex);
       expect(result).not.toBeNull();
       expect(result).toHaveLength(1);
@@ -295,7 +295,7 @@ describe('line regexes', () => {
   });
 
   describe('simpleNumberAndTextRegex', () => {
-    test('should match simple number and text', () => {
+    it('should match simple number and text', () => {
       const result = '1 1/2 bananas'.match(simpleNumberAndTextRegex);
       expect(result).not.toBeNull();
       expect(result![0]).toEqual('1 1/2 bananas');

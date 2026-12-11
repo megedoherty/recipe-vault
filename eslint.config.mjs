@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import jest from 'eslint-plugin-jest';
 import prettierPlugin from 'eslint-plugin-prettier';
 import simpleImportSort from 'eslint-plugin-simple-import-sort';
 
@@ -23,6 +24,14 @@ const eslintConfig = defineConfig([
           singleQuote: true,
         },
       ],
+    },
+  },
+  // Use `it` (not `test`) in unit tests
+  {
+    files: ['**/*.test.{ts,tsx}'],
+    plugins: { jest },
+    rules: {
+      'jest/consistent-test-it': ['error', { fn: 'it', withinDescribe: 'it' }],
     },
   },
   // Override default ignores of eslint-config-next.

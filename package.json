@@ -40,6 +40,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-jest": "^29.17.5",
     "eslint-plugin-prettier": "^5.5.4",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "jest": "^30.2.0",

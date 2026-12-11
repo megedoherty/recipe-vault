@@ -8,12 +8,12 @@ describe('setPreferGramsCookie', () => {
     document.cookie = `${PREFER_GRAMS_COOKIE}=; path=/; max-age=0`;
   });
 
-  test('sets the cookie to true', () => {
+  it('sets the cookie to true', () => {
     setPreferGramsCookie(true);
     expect(document.cookie).toContain(`${PREFER_GRAMS_COOKIE}=true`);
   });
 
-  test('sets the cookie to false', () => {
+  it('sets the cookie to false', () => {
     setPreferGramsCookie(false);
     expect(document.cookie).toContain(`${PREFER_GRAMS_COOKIE}=false`);
   });
