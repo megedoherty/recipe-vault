@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useOptimistic, useState } from 'react';
+import { ReactNode, useOptimistic, useState } from 'react';
 
 import Link from '@/components/atoms/Link/Link';
 import Tabs from '@/components/atoms/Tabs/Tabs';
@@ -11,12 +11,17 @@ import {
   setShowDetailsCookie,
 } from '@/lib/utils/preferences';
 import { groupByRecipe, groupCombined } from '@/lib/utils/shoppingList';
-import { IngredientForRecipeEdit, ShoppingListItem } from '@/types';
+import {
+  FollowedShoppingList,
+  IngredientForRecipeEdit,
+  ShoppingListItem,
+} from '@/types';
 
 import AddCustomListButton from '../AddCustomListButton/AddCustomListButton';
 import ClearListButton from '../ClearListButton/ClearListButton';
 import CombinedShoppingList from '../CombinedShoppingList/CombinedShoppingList';
 import RecipeGroupedShoppingList from '../RecipeGroupedShoppingList/RecipeGroupedShoppingList';
+import SharedWithMeButton from '../SharedWithMeButton/SharedWithMeButton';
 import ShareListButton from '../ShareListButton/ShareListButton';
 import styles from './ShoppingListView.module.css';
 
@@ -29,10 +34,14 @@ interface ShoppingListViewProps {
   ingredientOptions?: IngredientForRecipeEdit[];
   // The owner's current share token (null if not sharing)
   shareToken?: string | null;
+  // Lists other people shared that the owner saved
+  followedLists?: FollowedShoppingList[];
   // Viewing someone else's shared list: no editing or sharing controls
   readOnly?: boolean;
   // With readOnly: the viewer owns this list (they opened their own share link)
   isOwner?: boolean;
+  // With readOnly: control for saving this list to "Shared With Me"
+  saveControl?: ReactNode;
 }
 
 const VIEW_PARAM = 'view';
@@ -76,8 +85,10 @@ export default function ShoppingListView({
   initialHidePurchased = false,
   ingredientOptions = [],
   shareToken = null,
+  followedLists = [],
   readOnly = false,
   isOwner = false,
+  saveControl,
 }: ShoppingListViewProps) {
   const [preferGrams, setPreferGrams] = useState(initialPreferGrams);
   const [showDetails, setShowDetails] = useState(initialShowDetails);
@@ -149,13 +160,18 @@ export default function ShoppingListView({
         {!readOnly && (
           <div className={styles.actions}>
             <AddCustomListButton ingredientOptions={ingredientOptions} />
-            <ShareListButton initialToken={shareToken} />
             <ClearListButton
               onClear={() => dispatchOptimistic({ type: 'clear' })}
             />
           </div>
         )}
       </div>
+      {!readOnly && (
+        <div className={styles.shareActions}>
+          <ShareListButton initialToken={shareToken} />
+          <SharedWithMeButton lists={followedLists} />
+        </div>
+      )}
       {readOnly && (
         <p className={styles.readOnlyNote}>
           {isOwner ? (
@@ -170,6 +186,9 @@ export default function ShoppingListView({
             </>
           )}
         </p>
+      )}
+      {readOnly && !isOwner && saveControl && (
+        <div className={styles.readOnlyNote}>{saveControl}</div>
       )}
       <Tabs
         label="Shopping list view"

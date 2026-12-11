@@ -8,6 +8,7 @@ import {
 } from '@/constants';
 import { getIngredientsForRecipeEdit } from '@/lib/supabase/queries/ingredients';
 import {
+  getFollowedShoppingLists,
   getMyShoppingListShareToken,
   getShoppingListItems,
 } from '@/lib/supabase/queries/shoppingList';
@@ -16,14 +17,14 @@ import ShoppingListView from './components/ShoppingListView/ShoppingListView';
 import styles from './page.module.css';
 
 export default async function ShoppingListPage() {
-  const [items, ingredientOptions, shareToken, cookieStore] = await Promise.all(
-    [
+  const [items, ingredientOptions, shareToken, followedLists, cookieStore] =
+    await Promise.all([
       getShoppingListItems(),
       getIngredientsForRecipeEdit(),
       getMyShoppingListShareToken(),
+      getFollowedShoppingLists(),
       cookies(),
-    ],
-  );
+    ]);
   const initialPreferGrams =
     cookieStore.get(PREFER_GRAMS_COOKIE)?.value !== 'false';
   const initialShowDetails =
@@ -40,6 +41,7 @@ export default async function ShoppingListPage() {
         initialHidePurchased={initialHidePurchased}
         ingredientOptions={ingredientOptions}
         shareToken={shareToken}
+        followedLists={followedLists}
       />
     </div>
   );

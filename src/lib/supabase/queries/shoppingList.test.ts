@@ -2,6 +2,7 @@ import { createSupabaseMock } from '@/lib/actions/testUtils';
 
 import { createClient } from '../server';
 import {
+  getFollowedShoppingLists,
   getMyShoppingListShareToken,
   getSharedShoppingListItems,
   getShoppingListItems,
@@ -188,5 +189,39 @@ describe('isRecipeOnShoppingList', () => {
     });
     await expect(isRecipeOnShoppingList('r1')).resolves.toBe(false);
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe('getFollowedShoppingLists', () => {
+  it('returns [] without querying when signed out', async () => {
+    const supabase = setup({});
+
+    await expect(getFollowedShoppingLists()).resolves.toEqual([]);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('maps the saved lists to camelCase', async () => {
+    const supabase = setup({
+      user: { id: 'u1' },
+      rpc: {
+        get_followed_shopping_lists: {
+          data: [{ token: 'abc', created_at: '2026-12-11T00:00:00Z' }],
+        },
+      },
+    });
+
+    await expect(getFollowedShoppingLists()).resolves.toEqual([
+      { token: 'abc', savedAt: '2026-12-11T00:00:00Z' },
+    ]);
+    expect(supabase.rpc).toHaveBeenCalledWith('get_followed_shopping_lists');
+  });
+
+  it('returns [] on an error', async () => {
+    setup({
+      user: { id: 'u1' },
+      rpc: { get_followed_shopping_lists: { error: { message: 'boom' } } },
+    });
+
+    await expect(getFollowedShoppingLists()).resolves.toEqual([]);
   });
 });

@@ -47,7 +47,7 @@ Supabase auth clients are created per-request/per-call (never cached in a global
 
 ### Database and RLS
 
-The schema and Row Level Security policies live in `supabase/migrations/` and are the source of truth. Change them with new migration files, never by editing the dashboard. Policy intent: recipes and lookup tables are readable by everyone (including signed-out visitors); recipes, and their `recipe_ingredient`/`recipe_equipment` rows, are writable only by the owner or an admin; `category`, `ingredient`, and `equipment` are writable only by an admin; `shopping_list_item` is owner-only.
+The schema and Row Level Security policies live in `supabase/migrations/` and are the source of truth. Change them with new migration files, never by editing the dashboard. Policy intent: recipes and lookup tables are readable by everyone (including signed-out visitors); recipes, and their `recipe_ingredient`/`recipe_equipment` rows, are writable only by the owner or an admin; `category`, `ingredient`, and `equipment` are writable only by an admin; `shopping_list_item` is owner-only. `shopping_list_share` is owner-only and `shopping_list_follow` (saved shared lists) has no direct access at all: followers go through `SECURITY DEFINER` functions so tokens stay secret.
 
 Admin status is `app_metadata.role === 'admin'` (`isAdmin()` in `queries/user.ts`). The database enforces it through the `is_admin()` and `can_modify_recipe()` SQL helpers, so `requireAdmin()` in actions is no longer the only guard. Keep both in sync.
 

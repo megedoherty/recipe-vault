@@ -5,8 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 
 import {
   createShoppingListShare,
+  followShoppingList,
   regenerateShoppingListShare,
   revokeShoppingListShare,
+  unfollowShoppingList,
 } from './shoppingListShare';
 import { createSupabaseMock, QueryResult } from './testUtils';
 
@@ -168,6 +170,107 @@ describe('shopping list share actions', () => {
         error: 'boom',
       });
       expect(supabase.from).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('followShoppingList', () => {
+    const setupRpc = (
+      result: QueryResult,
+      user: { id: string } | null = USER,
+    ) => {
+      const supabase = createSupabaseMock({
+        user,
+        rpc: { follow_shared_shopping_list: result },
+      });
+      (createClient as jest.Mock).mockResolvedValue(supabase);
+      return supabase;
+    };
+
+    it('asks a signed-out visitor to sign in', async () => {
+      const supabase = setupRpc({ data: true }, null);
+
+      await expect(followShoppingList('tok')).resolves.toEqual({
+        success: false,
+        error: 'Sign in to save this list',
+      });
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('saves the list for the token and revalidates', async () => {
+      const supabase = setupRpc({ data: true });
+
+      await expect(followShoppingList('tok')).resolves.toEqual({
+        success: true,
+      });
+      expect(supabase.rpc).toHaveBeenCalledWith('follow_shared_shopping_list', {
+        p_token: 'tok',
+      });
+      expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+    });
+
+    it("fails when the link was revoked or is the user's own", async () => {
+      setupRpc({ data: false });
+
+      await expect(followShoppingList('tok')).resolves.toEqual({
+        success: false,
+        error: 'This list can no longer be saved',
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it('reports an error', async () => {
+      setupRpc({ error: { message: 'boom' } });
+
+      await expect(followShoppingList('tok')).resolves.toEqual({
+        success: false,
+        error: 'boom',
+      });
+    });
+  });
+
+  describe('unfollowShoppingList', () => {
+    const setupRpc = (
+      result: QueryResult,
+      user: { id: string } | null = USER,
+    ) => {
+      const supabase = createSupabaseMock({
+        user,
+        rpc: { unfollow_shared_shopping_list: result },
+      });
+      (createClient as jest.Mock).mockResolvedValue(supabase);
+      return supabase;
+    };
+
+    it('fails when signed out', async () => {
+      const supabase = setupRpc({}, null);
+
+      await expect(unfollowShoppingList('tok')).resolves.toEqual({
+        success: false,
+        error: 'User not found',
+      });
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('removes the saved list and revalidates', async () => {
+      const supabase = setupRpc({});
+
+      await expect(unfollowShoppingList('tok')).resolves.toEqual({
+        success: true,
+      });
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        'unfollow_shared_shopping_list',
+        { p_token: 'tok' },
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/shopping-list');
+    });
+
+    it('reports an error', async () => {
+      setupRpc({ error: { message: 'boom' } });
+
+      await expect(unfollowShoppingList('tok')).resolves.toEqual({
+        success: false,
+        error: 'boom',
+      });
     });
   });
 });

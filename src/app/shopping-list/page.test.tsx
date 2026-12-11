@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { PREFER_GRAMS_COOKIE } from '@/constants';
 import { getIngredientsForRecipeEdit } from '@/lib/supabase/queries/ingredients';
 import {
+  getFollowedShoppingLists,
   getMyShoppingListShareToken,
   getShoppingListItems,
 } from '@/lib/supabase/queries/shoppingList';
@@ -29,6 +30,7 @@ jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
 }));
 
 jest.mock('@/lib/actions/shoppingListShare', () => ({
+  unfollowShoppingList: jest.fn(),
   createShoppingListShare: jest.fn(),
   regenerateShoppingListShare: jest.fn(),
   revokeShoppingListShare: jest.fn(),
@@ -46,6 +48,7 @@ const gramsSwitch = () => screen.getByRole('switch', { name: 'Grams' });
 
 describe('ShoppingListPage', () => {
   beforeEach(() => {
+    (getFollowedShoppingLists as jest.Mock).mockResolvedValue([]);
     (getShoppingListItems as jest.Mock).mockResolvedValue([
       {
         id: 'a',
@@ -114,5 +117,27 @@ describe('ShoppingListPage', () => {
     expect(
       await screen.findByDisplayValue(/\/shopping-list\/shared\/tok123$/),
     ).toBeInTheDocument();
+  });
+
+  it('hides Shared With Me until a list has been saved', async () => {
+    render(await ShoppingListPage());
+
+    expect(
+      screen.queryByRole('button', { name: 'Shared With Me' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('links to the lists the user saved', async () => {
+    (getFollowedShoppingLists as jest.Mock).mockResolvedValue([
+      { token: 'friend-tok', savedAt: '2026-12-11T12:00:00Z' },
+    ]);
+    render(await ShoppingListPage());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shared With Me' }));
+
+    expect(screen.getByRole('link', { name: 'Shared List' })).toHaveAttribute(
+      'href',
+      '/shopping-list/shared/friend-tok',
+    );
   });
 });

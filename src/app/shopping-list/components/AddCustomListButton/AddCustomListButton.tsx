@@ -66,10 +66,7 @@ export default function AddCustomListButton({
 
   return (
     <>
-      <Button
-        variant="secondary"
-        onClick={() => dialogRef.current?.showModal()}
-      >
+      <Button onClick={() => dialogRef.current?.showModal()}>
         Add Custom List
       </Button>
       <Dialog

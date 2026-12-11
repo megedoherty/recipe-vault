@@ -1,4 +1,4 @@
-import { ShoppingListItem } from '@/types';
+import { FollowedShoppingList, ShoppingListItem } from '@/types';
 
 import { createClient } from '../server';
 import {
@@ -109,4 +109,28 @@ export async function getSharedShoppingListItems(
   }
 
   return transformSharedShoppingList(data);
+}
+
+/**
+ * The shared lists the current user saved, newest first. Empty when signed
+ * out. Lists whose owner stopped sharing are gone (the database drops them).
+ */
+export async function getFollowedShoppingLists(): Promise<
+  FollowedShoppingList[]
+> {
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+
+  if (!claimsData?.claims?.sub) {
+    return [];
+  }
+
+  const { data, error } = await supabase.rpc('get_followed_shopping_lists');
+
+  if (error) {
+    console.error(error);
+    return [];
+  }
+
+  return data.map((row) => ({ token: row.token, savedAt: row.created_at }));
 }

@@ -13,6 +13,14 @@
   gap: 0.5rem;
 }
 
+/* Sharing controls get their own row under the header */
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
 .readOnlyNote {
   margin-bottom: 1rem;
 }

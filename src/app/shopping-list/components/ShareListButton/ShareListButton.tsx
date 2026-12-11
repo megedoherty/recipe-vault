@@ -66,7 +66,7 @@ export default function ShareListButton({
 
   return (
     <>
-      <Button variant="secondary" onClick={handleOpen}>
+      <Button variant="secondary" size="small" onClick={handleOpen}>
         Share
       </Button>
       <Dialog

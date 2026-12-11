@@ -4,9 +4,11 @@ import { notFound } from 'next/navigation';
 
 import { PREFER_GRAMS_COOKIE } from '@/constants';
 import {
+  getFollowedShoppingLists,
   getMyShoppingListShareToken,
   getSharedShoppingListItems,
 } from '@/lib/supabase/queries/shoppingList';
+import { isUserLoggedIn } from '@/lib/supabase/queries/user';
 
 import SharedShoppingListPage, { dynamic, metadata } from './page';
 
@@ -18,6 +20,7 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 jest.mock('@/lib/supabase/queries/shoppingList');
+jest.mock('@/lib/supabase/queries/user');
 jest.mock('@/lib/actions/shoppingList', () => ({
   clearShoppingList: jest.fn(),
   removeFromShoppingList: jest.fn(),
@@ -29,6 +32,8 @@ jest.mock('@/components/molecules/Toast/ToastProvider', () => ({
   useToast: () => ({ showToast: jest.fn(), dismissToast: jest.fn() }),
 }));
 jest.mock('@/lib/actions/shoppingListShare', () => ({
+  followShoppingList: jest.fn(),
+  unfollowShoppingList: jest.fn(),
   createShoppingListShare: jest.fn(),
   regenerateShoppingListShare: jest.fn(),
   revokeShoppingListShare: jest.fn(),
@@ -63,6 +68,8 @@ describe('SharedShoppingListPage', () => {
         name === PREFER_GRAMS_COOKIE ? { value: 'true' } : undefined,
     });
     (getMyShoppingListShareToken as jest.Mock).mockResolvedValue(null);
+    (getFollowedShoppingLists as jest.Mock).mockResolvedValue([]);
+    (isUserLoggedIn as jest.Mock).mockResolvedValue(true);
     (getSharedShoppingListItems as jest.Mock).mockResolvedValue([
       item('a', 'milk', false),
       item('b', 'eggs', true),
@@ -106,6 +113,46 @@ describe('SharedShoppingListPage', () => {
     expect(screen.getByText(/shared with you/)).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: 'Back to Your List' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers to save the list for a signed-in visitor', async () => {
+    await renderPage();
+
+    expect(
+      screen.getByRole('button', { name: 'Save to Shared With Me' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers to remove a list the visitor already saved', async () => {
+    (getFollowedShoppingLists as jest.Mock).mockResolvedValue([
+      { token: 'tok', savedAt: '2026-12-11T00:00:00Z' },
+    ]);
+    await renderPage('tok');
+
+    expect(
+      screen.getByRole('button', { name: 'Remove from Shared With Me' }),
+    ).toBeInTheDocument();
+  });
+
+  it('asks a signed-out visitor to sign in instead of saving', async () => {
+    (isUserLoggedIn as jest.Mock).mockResolvedValue(false);
+    await renderPage();
+
+    expect(
+      screen.getByRole('link', { name: /Sign in to save/ }),
+    ).toHaveAttribute('href', '/auth/login');
+    expect(
+      screen.queryByRole('button', { name: /Shared With Me/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('does not offer the owner to save their own list', async () => {
+    (getMyShoppingListShareToken as jest.Mock).mockResolvedValue('tok');
+    await renderPage('tok');
+
+    expect(
+      screen.queryByRole('button', { name: /Shared With Me/ }),
     ).not.toBeInTheDocument();
   });
 

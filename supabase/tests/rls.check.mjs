@@ -593,6 +593,90 @@ check(
   JSON.stringify(sharedNote),
 );
 
+// --- Saved shared lists ("Shared with me")
+const rpc = (fn, body, who) =>
+  api(`/rest/v1/rpc/${fn}`, { method: 'POST', token: who, body: body ?? {} });
+
+check(
+  'Signed-out cannot save a shared list',
+  blocked(await rpc('follow_shared_shopping_list', { p_token: tokenA })),
+);
+check(
+  'Signed-out cannot list saved lists',
+  blocked(await rpc('get_followed_shopping_lists')),
+);
+const followOwn = await rpc(
+  'follow_shared_shopping_list',
+  { p_token: tokenA },
+  A.token,
+);
+check(
+  'Owner cannot save their own list',
+  followOwn.status === 200 && followOwn.json === false,
+  JSON.stringify(followOwn),
+);
+const followBad = await rpc(
+  'follow_shared_shopping_list',
+  { p_token: '0'.repeat(48) },
+  B.token,
+);
+check(
+  'Unknown token cannot be saved',
+  followBad.status === 200 && followBad.json === false,
+  JSON.stringify(followBad),
+);
+const followB = await rpc(
+  'follow_shared_shopping_list',
+  { p_token: tokenA },
+  B.token,
+);
+check(
+  'B can save A shared list',
+  followB.status === 200 && followB.json === true,
+  JSON.stringify(followB),
+);
+check(
+  'Saving twice is fine',
+  (await rpc('follow_shared_shopping_list', { p_token: tokenA }, B.token))
+    .json === true,
+);
+const listB = await rpc('get_followed_shopping_lists', null, B.token);
+check(
+  'B sees exactly the one saved list',
+  listB.status === 200 &&
+    listB.json.length === 1 &&
+    listB.json[0].token === tokenA,
+  JSON.stringify(listB),
+);
+const listA = await rpc('get_followed_shopping_lists', null, A.token);
+check(
+  'A sees no saved lists (follows are private)',
+  listA.status === 200 && listA.json.length === 0,
+  JSON.stringify(listA),
+);
+for (const who of [A, B]) {
+  const direct = await api('/rest/v1/shopping_list_follow', {
+    token: who.token,
+  });
+  check(
+    'No direct access to the follow table',
+    blocked(direct) || direct.status >= 400,
+    JSON.stringify(direct),
+  );
+}
+check(
+  'A unfollow call does not remove B follow',
+  (await rpc('unfollow_shared_shopping_list', { p_token: tokenA }, A.token))
+    .status < 300 &&
+    (await rpc('get_followed_shopping_lists', null, B.token)).json.length === 1,
+);
+await rpc('unfollow_shared_shopping_list', { p_token: tokenA }, B.token);
+check(
+  'B can remove the saved list',
+  (await rpc('get_followed_shopping_lists', null, B.token)).json.length === 0,
+);
+await rpc('follow_shared_shopping_list', { p_token: tokenA }, B.token);
+
 check(
   'B cannot delete A share',
   blocked(
@@ -616,6 +700,11 @@ check(
   'Revoked token stops working',
   sharedRevoked.status === 200 && sharedRevoked.json === null,
   JSON.stringify(sharedRevoked),
+);
+
+check(
+  "Revoking a share removes everyone's saved copy",
+  (await rpc('get_followed_shopping_lists', null, B.token)).json.length === 0,
 );
 
 // --- create_recipe / update_recipe (atomic recipe writes) ---------------------

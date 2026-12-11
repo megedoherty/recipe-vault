@@ -115,3 +115,62 @@ export async function regenerateShoppingListShare(): Promise<ShareResponse> {
 
   return createShoppingListShare();
 }
+
+/**
+ * Saves someone's shared list to the current user's "Shared With Me".
+ */
+export async function followShoppingList(
+  token: string,
+): Promise<{ success: boolean; error?: string }> {
+  const { supabase, userId } = await getCurrentUserId();
+
+  if (!userId) {
+    return { success: false, error: 'Sign in to save this list' };
+  }
+
+  const { data, error } = await supabase.rpc('follow_shared_shopping_list', {
+    p_token: token,
+  });
+
+  if (error) {
+    console.error(error);
+    return { success: false, error: error.message };
+  }
+
+  // false: the link was revoked, or it's the user's own list
+  if (!data) {
+    return { success: false, error: 'This list can no longer be saved' };
+  }
+
+  revalidatePath('/shopping-list');
+  revalidatePath(`/shopping-list/shared/${token}`);
+
+  return { success: true };
+}
+
+/**
+ * Removes a list from the current user's "Shared With Me".
+ */
+export async function unfollowShoppingList(
+  token: string,
+): Promise<{ success: boolean; error?: string }> {
+  const { supabase, userId } = await getCurrentUserId();
+
+  if (!userId) {
+    return { success: false, error: 'User not found' };
+  }
+
+  const { error } = await supabase.rpc('unfollow_shared_shopping_list', {
+    p_token: token,
+  });
+
+  if (error) {
+    console.error(error);
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath('/shopping-list');
+  revalidatePath(`/shopping-list/shared/${token}`);
+
+  return { success: true };
+}

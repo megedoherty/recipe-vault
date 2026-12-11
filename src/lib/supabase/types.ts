@@ -348,6 +348,35 @@ export type Database = {
           },
         ];
       };
+      shopping_list_follow: {
+        Row: {
+          created_at: string;
+          id: string;
+          share_id: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          share_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          share_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shopping_list_follow_share_id_fkey';
+            columns: ['share_id'];
+            isOneToOne: false;
+            referencedRelation: 'shopping_list_share';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       shopping_list_share: {
         Row: {
           created_at: string;
@@ -383,8 +412,20 @@ export type Database = {
         };
         Returns: string;
       };
+      follow_shared_shopping_list: {
+        Args: { p_token: string };
+        Returns: boolean;
+      };
+      get_followed_shopping_lists: {
+        Args: never;
+        Returns: { created_at: string; token: string }[];
+      };
       get_shared_shopping_list: { Args: { p_token: string }; Returns: Json };
       is_admin: { Args: never; Returns: boolean };
+      unfollow_shared_shopping_list: {
+        Args: { p_token: string };
+        Returns: undefined;
+      };
       update_recipe: {
         Args: {
           p_equipment_ids: number[];

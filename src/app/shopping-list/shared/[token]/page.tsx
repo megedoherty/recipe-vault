@@ -8,10 +8,13 @@ import {
   SHOW_DETAILS_COOKIE,
 } from '@/constants';
 import {
+  getFollowedShoppingLists,
   getMyShoppingListShareToken,
   getSharedShoppingListItems,
 } from '@/lib/supabase/queries/shoppingList';
+import { isUserLoggedIn } from '@/lib/supabase/queries/user';
 
+import SaveSharedListButton from '../../components/SaveSharedListButton/SaveSharedListButton';
 import ShoppingListView from '../../components/ShoppingListView/ShoppingListView';
 import styles from '../../page.module.css';
 
@@ -26,11 +29,14 @@ export default async function SharedShoppingListPage({
   params,
 }: SharedShoppingListPageProps) {
   const { token } = await params;
-  const [items, myToken, cookieStore] = await Promise.all([
-    getSharedShoppingListItems(token),
-    getMyShoppingListShareToken(),
-    cookies(),
-  ]);
+  const [items, myToken, followedLists, signedIn, cookieStore] =
+    await Promise.all([
+      getSharedShoppingListItems(token),
+      getMyShoppingListShareToken(),
+      getFollowedShoppingLists(),
+      isUserLoggedIn(),
+      cookies(),
+    ]);
 
   // Unknown or revoked link
   if (items === null) {
@@ -53,6 +59,13 @@ export default async function SharedShoppingListPage({
         initialHidePurchased={initialHidePurchased}
         readOnly
         isOwner={!!myToken && myToken === token}
+        saveControl={
+          <SaveSharedListButton
+            token={token}
+            signedIn={signedIn}
+            initialSaved={followedLists.some((list) => list.token === token)}
+          />
+        }
       />
     </div>
   );

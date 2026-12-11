@@ -229,6 +229,13 @@ export interface ShoppingListItemDb {
   ingredient: { name: string; category: string } | null;
 }
 
+// A shared list the current user saved to open again later
+export interface FollowedShoppingList {
+  token: string;
+  // ISO timestamp of when it was saved
+  savedAt: string;
+}
+
 // The type used on the FE for a single shopping list item
 export interface ShoppingListItem {
   id: string;
