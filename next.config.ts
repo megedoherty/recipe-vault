@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
     remotePatterns: getImageRemotePatterns(
       process.env.NEXT_PUBLIC_SUPABASE_URL,
     ),
+    // Recipe photos never change in place (each upload gets a new filename), so
+    // cache transformations for 31 days to avoid re-transforming them
+    minimumCacheTTL: 2678400,
+    // Allowlists keep the number of generated variants per image small. Widths
+    // cover our `sizes` breakpoints (cards: 25-100vw, detail: 33-100vw).
+    qualities: [75],
+    deviceSizes: [480, 640, 828, 1080, 1200],
+    imageSizes: [256, 384],
   },
 };
 
