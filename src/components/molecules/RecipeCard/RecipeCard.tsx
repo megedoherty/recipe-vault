@@ -36,7 +36,7 @@ export default function RecipeCard({
           />
         ) : (
           <Image
-            src="/recipe-placeholder.svg"
+            src="/recipe-placeholder.png"
             alt=""
             width={500}
             height={500}
