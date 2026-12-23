@@ -44,6 +44,26 @@ describe('NameListManager', () => {
     expect(addButton()).toBeDisabled();
   });
 
+  it('places the new entry at the top of the list', () => {
+    setup();
+
+    fireEvent.click(addButton());
+
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(first).toContainElement(
+      screen.getByRole('textbox', { name: 'Name' }),
+    );
+    expect(second).toHaveTextContent('Dinner');
+  });
+
+  it('focuses the new entry input', () => {
+    setup();
+
+    fireEvent.click(addButton());
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+  });
+
   it('removes the new entry and re-enables add when cancelled', () => {
     setup();
 

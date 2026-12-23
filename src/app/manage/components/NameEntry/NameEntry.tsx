@@ -104,6 +104,7 @@ export default function NameEntry({
             type="text"
             fullWidth
             hideLabel
+            autoFocus={entry.isNew}
           />
           <div className={styles.editButtons}>
             <Button iconOnly onClick={saveEdit} aria-label="Save">

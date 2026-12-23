@@ -27,13 +27,14 @@ export default function NameListManager({
     useState<NameEntryType[]>(entries);
 
   const addNewEntry = () => {
+    // Prepend so the new input appears at the top without scrolling.
     setCurrentEntries((prev) => [
-      ...prev,
       {
-        id: crypto.getRandomValues(new Int8Array(1))[0], // temporary id
+        id: -Date.now(), // temporary id; negative so it can't collide with a real one
         name: '',
         isNew: true,
       },
+      ...prev,
     ]);
   };
 
