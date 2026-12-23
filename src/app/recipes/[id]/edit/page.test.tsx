@@ -266,6 +266,14 @@ describe('generateMetadata', () => {
 
     await expect(
       generateMetadata({ params: Promise.resolve({ id: 'r1' }) }),
-    ).resolves.toEqual({ title: 'Edit Banana Bread | Recipe Vault' });
+    ).resolves.toEqual({ title: 'Edit Banana Bread' });
+  });
+
+  it('falls back when the recipe is missing', async () => {
+    (getRecipeForEdit as jest.Mock).mockResolvedValue(null);
+
+    await expect(
+      generateMetadata({ params: Promise.resolve({ id: 'nope' }) }),
+    ).resolves.toEqual({ title: 'Recipe not found' });
   });
 });

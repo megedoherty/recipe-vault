@@ -48,5 +48,5 @@ export default async function ShoppingListPage() {
 }
 
 export const metadata: Metadata = {
-  title: 'Shopping List | Recipe Vault',
+  title: 'Shopping List',
 };

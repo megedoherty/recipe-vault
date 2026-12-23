@@ -105,7 +105,7 @@ describe('ShoppingListPage', () => {
   });
 
   it('sets the page title', () => {
-    expect(metadata.title).toBe('Shopping List | Recipe Vault');
+    expect(metadata.title).toBe('Shopping List');
   });
 
   it('offers sharing and lets the owner open the share dialog', async () => {

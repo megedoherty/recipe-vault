@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import Button from '@/components/atoms/Button/Button';
 import Input from '@/components/atoms/Input/Input';
 import Link from '@/components/atoms/Link/Link';
@@ -34,3 +36,7 @@ export default function LoginPage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Log In',
+};

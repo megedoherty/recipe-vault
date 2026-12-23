@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { getCategories } from '@/lib/supabase/queries/categories';
@@ -39,3 +40,7 @@ export default async function AddRecipePage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Add Recipe',
+};

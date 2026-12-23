@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import Link from '@/components/atoms/Link/Link';
 import { getUser } from '@/lib/supabase/queries/user';
 
@@ -26,3 +28,7 @@ export default async function UpdatePasswordPage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Update Password',
+};

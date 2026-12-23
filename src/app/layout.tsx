@@ -19,7 +19,10 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: 'Recipe Vault',
+  title: {
+    template: '%s | Recipe Vault',
+    default: 'Recipe Vault',
+  },
   description: 'A recipe vault for our recipes',
 };
 

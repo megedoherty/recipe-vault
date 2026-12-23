@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import Link from '@/components/atoms/Link/Link';
 
 import styles from './page.module.css';
@@ -14,3 +16,7 @@ export default function AuthCodeErrorPage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Link Expired',
+};

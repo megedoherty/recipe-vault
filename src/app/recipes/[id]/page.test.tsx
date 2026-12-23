@@ -307,7 +307,7 @@ describe('generateMetadata', () => {
 
     await expect(
       generateMetadata({ params: Promise.resolve({ id: 'r1' }) }),
-    ).resolves.toEqual({ title: 'Banana Bread | Recipe Vault' });
+    ).resolves.toEqual({ title: 'Banana Bread' });
   });
 
   it('falls back when the recipe is missing', async () => {
@@ -315,6 +315,6 @@ describe('generateMetadata', () => {
 
     await expect(
       generateMetadata({ params: Promise.resolve({ id: 'nope' }) }),
-    ).resolves.toEqual({ title: 'Recipe not found | Recipe Vault' });
+    ).resolves.toEqual({ title: 'Recipe not found' });
   });
 });

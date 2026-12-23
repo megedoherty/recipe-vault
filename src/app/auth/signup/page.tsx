@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import Button from '@/components/atoms/Button/Button';
 import Input from '@/components/atoms/Input/Input';
 import { signUp } from '@/lib/actions/auth';
@@ -32,3 +34,7 @@ export default function SignupPage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Sign Up',
+};

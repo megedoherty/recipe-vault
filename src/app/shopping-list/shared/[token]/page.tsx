@@ -72,7 +72,7 @@ export default async function SharedShoppingListPage({
 }
 
 export const metadata: Metadata = {
-  title: 'Shared Shopping List | Recipe Vault',
+  title: 'Shared Shopping List',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

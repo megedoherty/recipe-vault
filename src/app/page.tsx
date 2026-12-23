@@ -54,5 +54,7 @@ export default async function Home({ searchParams }: PageProps<'/'>) {
 }
 
 export const metadata: Metadata = {
-  title: 'All Recipes | Recipe Vault',
+  // The root layout's title template only applies to nested routes, not to
+  // this page, which shares its segment, so the full title is set here.
+  title: { absolute: 'All Recipes | Recipe Vault' },
 };

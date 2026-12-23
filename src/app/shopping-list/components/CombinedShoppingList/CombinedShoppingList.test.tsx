@@ -53,10 +53,7 @@ const items: CombinedShoppingListItem[] = [
 
 // The toggles' state lives in ShoppingListView; hold it here so they work.
 type ToggleProps =
-  | 'showDetails'
-  | 'onToggleDetails'
-  | 'hidePurchased'
-  | 'onToggleHidePurchased';
+  'showDetails' | 'onToggleDetails' | 'hidePurchased' | 'onToggleHidePurchased';
 
 function CombinedShoppingList(
   props: Omit<ComponentProps<typeof CombinedShoppingListBase>, ToggleProps>,

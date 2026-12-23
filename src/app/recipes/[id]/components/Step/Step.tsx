@@ -23,8 +23,7 @@ export default function Step({
     // recipe; skip those rather than crashing the page.
     ingredientsUsed = ingredientIds.flatMap((ingredientId) => {
       const ingredient = ingredients[ingredientId] as
-        | RecipeIngredientDisplay
-        | undefined;
+        RecipeIngredientDisplay | undefined;
       return ingredient
         ? [`${ingredient.quantity ?? ''} ${ingredient.name}`.trim()]
         : [];

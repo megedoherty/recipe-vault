@@ -67,6 +67,8 @@ describe('Home page', () => {
   });
 
   it('sets the page title', () => {
-    expect(metadata.title).toBe('All Recipes | Recipe Vault');
+    expect(metadata.title).toEqual({
+      absolute: 'All Recipes | Recipe Vault',
+    });
   });
 });

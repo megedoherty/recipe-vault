@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import Tabs from '@/components/atoms/Tabs/Tabs';
@@ -78,3 +79,7 @@ export default async function ManagePage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Manage',
+};

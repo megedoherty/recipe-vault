@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import Link from '@/components/atoms/Link/Link';
 
 import ForgotPasswordForm from './ForgotPasswordForm';
@@ -13,3 +15,7 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
+
+export const metadata: Metadata = {
+  title: 'Forgot Password',
+};

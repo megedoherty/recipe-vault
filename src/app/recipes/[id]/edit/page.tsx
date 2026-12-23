@@ -138,6 +138,6 @@ export async function generateMetadata({
   const recipe = await getRecipeForEdit(id);
 
   return {
-    title: `Edit ${recipe?.name} | Recipe Vault`,
+    title: recipe ? `Edit ${recipe.name}` : 'Recipe not found',
   };
 }
